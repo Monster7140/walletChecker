@@ -1,0 +1,24 @@
+android {
+    compileSdkVersion 33
+    defaultConfig {
+        applicationId "com.example.vulnpay"
+        minSdkVersion 21
+        targetSdkVersion 30
+    }
+    signingConfigs {
+        release {
+            storePassword "hunter2pass"
+            keyPassword "hunter2pass"
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            debuggable true
+        }
+    }
+}
+dependencies {
+    implementation 'com.squareup.okhttp3:okhttp:3.10.0'
+    implementation 'com.google.code.gson:gson:2.+'
+}

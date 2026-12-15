@@ -1,0 +1,1804 @@
+{
+  "version": "2026.12.1",
+  "name": "WalletChecker payment-app rules",
+  "description": "Deterministic rules for Android payment/fintech apps. Mapped to OWASP MASVS v2 and CWE. Regex syntax: PCRE (QRegularExpression). Arrays of patterns are OR-ed.",
+  "settings": {
+    "maxFileSizeKb": 1536,
+    "ignorePaths": [
+      "(^|/)(build|\\.gradle|\\.idea|\\.git|\\.svn|node_modules|\\.cxx|\\.externalNativeBuild|intermediates|generated)/",
+      "(^|/)sources/(android|androidx|com/google|kotlin|kotlinx|okhttp3|okio|retrofit2|io/reactivex|rx|com/squareup|org/apache|org/json|org/xmlpull|com/facebook|dagger|javax|j\\$|org/jetbrains|org/intellij|com/fasterxml|com/bumptech|io/grpc|com/airbnb|org/bouncycastle|org/slf4j|io/flutter|com/sun|net/sqlcipher|com/stripe|com/razorpay|com/paypal|com/braintreepayments|com/adyen|com/checkout|com/crashlytics|io/fabric|io/sentry|com/appsflyer|com/adjust|com/onesignal|org/greenrobot|butterknife|com/jakewharton|org/reactivestreams|com/github/bumptech|coil|io/coil|com/caverock|org/conscrypt|org/chromium|com/huawei|bolts|io/realm|timber|leakcanary|com/scottyab)/",
+      "(^|/)resources/(META-INF|kotlin|okhttp3|org|com)/",
+      "(^|/)res/values-[a-z]{2,3}(-r[A-Z]{2}|-b\\+[\\w+]+)?/",
+      "(^|/)res/values[^/]*/public\\.xml$",
+      "\\.min\\.js$"
+    ]
+  },
+  "rules": [
+    {
+      "id": "CRYPTO-ECB-MODE",
+      "title": "Block cipher used in ECB mode",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-CRYPTO-1",
+      "cwe": "CWE-327",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": [
+        "Cipher\\.getInstance\\(\\s*\"(?:AES|DES|DESede|Blowfish)\"\\s*\\)",
+        "Cipher\\.getInstance\\(\\s*\"[A-Za-z0-9]+/ECB/[^\"]*\""
+      ],
+      "description": "ECB encrypts identical plaintext blocks to identical ciphertext blocks, leaking patterns of card numbers, PINs or tokens. Cipher.getInstance(\"AES\") silently defaults to AES/ECB/PKCS5Padding.",
+      "recommendation": "Use authenticated encryption: AES/GCM/NoPadding with a fresh random 12-byte IV per message, and a key stored in the Android Keystore.",
+      "autofix": {
+        "find": "\"(?:AES|AES/ECB/[A-Za-z0-9]+)\"",
+        "replace": "\"AES/GCM/NoPadding\""
+      },
+      "fix": {
+        "java": "// AES-GCM with a Keystore-backed key and random IV\nKeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, \"AndroidKeyStore\");\nkg.init(new KeyGenParameterSpec.Builder(\"payment_key\",\n        KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)\n        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)\n        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)\n        .setKeySize(256)\n        .build());\nSecretKey key = kg.generateKey();\n\nCipher cipher = Cipher.getInstance(\"AES/GCM/NoPadding\");\ncipher.init(Cipher.ENCRYPT_MODE, key);           // Keystore generates a random IV\nbyte[] iv = cipher.getIV();                        // store IV next to the ciphertext\nbyte[] ciphertext = cipher.doFinal(plaintext);\n\n// decrypt\nCipher dec = Cipher.getInstance(\"AES/GCM/NoPadding\");\ndec.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));\nbyte[] plain = dec.doFinal(ciphertext);",
+        "kotlin": "val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, \"AndroidKeyStore\")\nkeyGen.init(\n    KeyGenParameterSpec.Builder(\"payment_key\",\n        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)\n        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)\n        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)\n        .setKeySize(256)\n        .build()\n)\nval key = keyGen.generateKey()\n\nval cipher = Cipher.getInstance(\"AES/GCM/NoPadding\")\ncipher.init(Cipher.ENCRYPT_MODE, key)\nval iv = cipher.iv                       // store with ciphertext\nval ciphertext = cipher.doFinal(plaintext)\n\nval dec = Cipher.getInstance(\"AES/GCM/NoPadding\")\ndec.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))\nval plain = dec.doFinal(ciphertext)"
+      },
+      "examples": [
+        {
+          "bad": "Cipher cipher = Cipher.getInstance(\"AES\");",
+          "lang": "java"
+        },
+        {
+          "bad": "val c = Cipher.getInstance(\"AES/ECB/PKCS5Padding\")",
+          "lang": "kotlin"
+        }
+      ],
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "CRYPTO-RSA-NO-OAEP",
+      "title": "RSA without OAEP padding",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-CRYPTO-1",
+      "cwe": "CWE-780",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": [
+        "Cipher\\.getInstance\\(\\s*\"RSA\"\\s*\\)",
+        "Cipher\\.getInstance\\(\\s*\"RSA/(?:ECB|NONE)/(?:PKCS1Padding|NoPadding)\""
+      ],
+      "description": "RSA with PKCS#1 v1.5 or no padding is vulnerable to padding-oracle (Bleichenbacher) and malleability attacks.",
+      "recommendation": "Use RSA/ECB/OAEPWithSHA-256AndMGF1Padding (the 'ECB' token is ignored for RSA) or prefer hybrid encryption with Tink.",
+      "autofix": {
+        "find": "\"RSA(?:/(?:ECB|NONE)/(?:PKCS1Padding|NoPadding))?\"",
+        "replace": "\"RSA/ECB/OAEPWithSHA-256AndMGF1Padding\""
+      },
+      "fix": {
+        "java": "Cipher cipher = Cipher.getInstance(\"RSA/ECB/OAEPWithSHA-256AndMGF1Padding\");\nOAEPParameterSpec spec = new OAEPParameterSpec(\"SHA-256\", \"MGF1\",\n        MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT); // SHA1 MGF1 for Keystore compatibility\ncipher.init(Cipher.ENCRYPT_MODE, publicKey, spec);\nbyte[] encrypted = cipher.doFinal(data);"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "CRYPTO-WEAK-CIPHER",
+      "title": "Broken cipher algorithm (DES/3DES/RC4/Blowfish/RC2)",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-CRYPTO-1",
+      "cwe": "CWE-327",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "(?:Cipher|KeyGenerator|SecretKeyFactory)\\.getInstance\\(\\s*\"(?:DES|DESede|TripleDES|3DES|RC4|ARCFOUR|Blowfish|RC2)(?:/[^\"]*)?\"|SecretKeySpec\\([^)]*,\\s*\"(?:DES|DESede|RC4|ARCFOUR|Blowfish|RC2)\"",
+      "description": "DES, 3DES, RC4, RC2 and Blowfish are deprecated (PCI DSS v4 forbids them for new cardholder-data encryption); keys can be brute-forced or the stream is biased.",
+      "recommendation": "Replace with AES-256-GCM using a Keystore key. If 3DES is mandated by an HSM/EMV interface, keep it on the server side only.",
+      "fix": {
+        "java": "Cipher cipher = Cipher.getInstance(\"AES/GCM/NoPadding\");\ncipher.init(Cipher.ENCRYPT_MODE, keystoreAesKey);\nbyte[] iv = cipher.getIV();\nbyte[] ct = cipher.doFinal(plaintext);"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "CRYPTO-WEAK-HASH",
+      "title": "Weak hash algorithm (MD5/SHA-1)",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-CRYPTO-1",
+      "cwe": "CWE-328",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "MessageDigest\\.getInstance\\(\\s*\"(?:MD2|MD4|MD5|SHA-?1|SHA)\"\\s*\\)|DigestUtils\\.(?:md5|sha1)(?:Hex)?\\(|Hashing\\.(?:md5|sha1)\\(\\)",
+      "description": "MD5 and SHA-1 are collision-broken. Used for integrity checks, signatures, request signing or password hashing they can be forged or cracked quickly.",
+      "recommendation": "Use SHA-256 or better for integrity, HMAC-SHA256 with a Keystore key for request signing, and a slow KDF (PBKDF2 ≥ 210k iterations, scrypt, Argon2) for passwords/PINs.",
+      "autofix": {
+        "find": "\"(?:MD2|MD4|MD5|SHA-?1|SHA)\"",
+        "replace": "\"SHA-256\""
+      },
+      "fix": {
+        "java": "MessageDigest md = MessageDigest.getInstance(\"SHA-256\");\nbyte[] digest = md.digest(data);\n\n// Request signing: HMAC with a Keystore key instead of a bare hash\nMac mac = Mac.getInstance(\"HmacSHA256\");\nmac.init(keystoreHmacKey);\nbyte[] signature = mac.doFinal(payload);",
+        "kotlin": "val digest = MessageDigest.getInstance(\"SHA-256\").digest(data)\n\nval mac = Mac.getInstance(\"HmacSHA256\").apply { init(keystoreHmacKey) }\nval signature = mac.doFinal(payload)"
+      },
+      "examples": [
+        {
+          "bad": "MessageDigest md = MessageDigest.getInstance(\"MD5\");",
+          "lang": "java"
+        }
+      ],
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "CRYPTO-STATIC-IV",
+      "title": "Static or zero initialisation vector",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-CRYPTO-1",
+      "cwe": "CWE-329",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": [
+        "new\\s+(?:IvParameterSpec|GCMParameterSpec)\\(\\s*(?:\\d+\\s*,\\s*)?(?:new\\s+byte\\s*\\[\\s*\\]\\s*\\{|\"[^\"]*\"\\s*\\.\\s*(?:getBytes|toByteArray)|new\\s+byte\\s*\\[\\s*\\d+\\s*\\]\\s*\\)|[A-Z_]{2,}\\s*[,)]|[A-Z_]{2,}\\.(?:getBytes|toByteArray))",
+        "(?:IvParameterSpec|GCMParameterSpec)\\(\\s*(?:\\d+\\s*,\\s*)?(?:byteArrayOf\\(|ByteArray\\(\\s*\\d+\\s*\\)|\"[^\"]*\"\\.toByteArray)"
+      ],
+      "description": "A constant IV makes CBC deterministic and completely breaks GCM (key-stream reuse allows forging and decrypting messages).",
+      "recommendation": "Generate a fresh random IV for every encryption (let Cipher.init choose it, or use SecureRandom) and store it alongside the ciphertext.",
+      "fix": {
+        "java": "Cipher cipher = Cipher.getInstance(\"AES/GCM/NoPadding\");\ncipher.init(Cipher.ENCRYPT_MODE, key);   // provider picks a random 12-byte IV\nbyte[] iv = cipher.getIV();\nbyte[] ct = cipher.doFinal(plain);\n// persist: iv || ct\nByteBuffer out = ByteBuffer.allocate(iv.length + ct.length).put(iv).put(ct);",
+        "kotlin": "val cipher = Cipher.getInstance(\"AES/GCM/NoPadding\")\ncipher.init(Cipher.ENCRYPT_MODE, key)\nval iv = cipher.iv\nval ct = cipher.doFinal(plain)\nval blob = iv + ct   // store IV with ciphertext"
+      },
+      "examples": [
+        {
+          "bad": "IvParameterSpec iv = new IvParameterSpec(\"1234567890123456\".getBytes());",
+          "lang": "java"
+        }
+      ],
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "CRYPTO-HARDCODED-KEY",
+      "title": "Hard-coded encryption key",
+      "severity": "critical",
+      "category": "Security",
+      "masvs": "MASVS-CRYPTO-2",
+      "cwe": "CWE-321",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": [
+        "SecretKeySpec\\(\\s*(?:\"[^\"]*\"\\s*\\.\\s*(?:getBytes|toByteArray)|new\\s+byte\\s*\\[\\s*\\]\\s*\\{|byteArrayOf\\(|[A-Z][A-Z0-9_]{2,}\\s*\\.\\s*(?:getBytes|toByteArray)|Base64\\.(?:decode|getDecoder\\(\\)\\.decode)\\(\\s*\"[^\"]{8,}\")",
+        "(?:PBEKeySpec)\\(\\s*\"[^\"]+\"\\s*\\.\\s*toCharArray"
+      ],
+      "description": "Keys embedded in the APK can be extracted in minutes with jadx; every installation shares the same key, so all encrypted card/PIN/token data is effectively plaintext.",
+      "recommendation": "Generate keys on-device inside the Android Keystore (non-exportable, hardware-backed) or obtain per-session keys from the server via an authenticated key exchange.",
+      "fix": {
+        "java": "// Keystore-generated, non-exportable key\nKeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, \"AndroidKeyStore\");\nkg.init(new KeyGenParameterSpec.Builder(\"card_data_key\",\n        KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)\n        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)\n        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)\n        .setKeySize(256)\n        .setIsStrongBoxBacked(hasStrongBox)          // when available\n        .build());\nSecretKey key = kg.generateKey();\n\n// later\nKeyStore ks = KeyStore.getInstance(\"AndroidKeyStore\");\nks.load(null);\nSecretKey existing = (SecretKey) ks.getKey(\"card_data_key\", null);",
+        "kotlin": "val kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, \"AndroidKeyStore\")\nkg.init(\n    KeyGenParameterSpec.Builder(\"card_data_key\",\n        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)\n        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)\n        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)\n        .setKeySize(256)\n        .build()\n)\nval key: SecretKey = kg.generateKey()\n\nval ks = KeyStore.getInstance(\"AndroidKeyStore\").apply { load(null) }\nval existing = ks.getKey(\"card_data_key\", null) as SecretKey"
+      },
+      "examples": [
+        {
+          "bad": "SecretKeySpec key = new SecretKeySpec(\"MySecretKey12345\".getBytes(), \"AES\");",
+          "lang": "java"
+        },
+        {
+          "bad": "val key = SecretKeySpec(\"0123456789abcdef\".toByteArray(), \"AES\")",
+          "lang": "kotlin"
+        }
+      ],
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "CRYPTO-INSECURE-RANDOM",
+      "title": "Non-cryptographic random generator",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-CRYPTO-1",
+      "cwe": "CWE-338",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "pattern": "new\\s+Random\\s*\\(|Math\\.random\\s*\\(|\\bRandom\\s*\\(\\s*\\d*\\s*\\)\\.next|kotlin\\.random\\.Random|\\bRandom\\.next(?:Int|Long|Bytes)\\(|ThreadLocalRandom\\.current\\(\\)",
+      "exclude": "SecureRandom",
+      "fileRequires": "(?i)(otp|nonce|token|salt|\\biv\\b|session|password|pin|key|transaction|txn|order_?id|reference)",
+      "description": "java.util.Random / Math.random / kotlin.random are predictable. Values used for OTPs, nonces, IVs, transaction references or tokens can be guessed.",
+      "recommendation": "Use java.security.SecureRandom for any security-relevant value (or UUID.randomUUID(), which is backed by SecureRandom).",
+      "autofix": {
+        "find": "new\\s+Random\\s*\\(\\s*\\)",
+        "replace": "new SecureRandom()"
+      },
+      "fix": {
+        "java": "SecureRandom rng = new SecureRandom();\nbyte[] nonce = new byte[16];\nrng.nextBytes(nonce);\nString otp = String.format(Locale.US, \"%06d\", rng.nextInt(1_000_000));",
+        "kotlin": "val rng = SecureRandom()\nval nonce = ByteArray(16).also { rng.nextBytes(it) }\nval otp = \"%06d\".format(Locale.US, rng.nextInt(1_000_000))"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "CRYPTO-LOW-PBKDF2-ITER",
+      "title": "Too few PBKDF2 iterations",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-CRYPTO-1",
+      "cwe": "CWE-916",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "PBEKeySpec\\([^,]+,[^,]+,\\s*(?:[0-9]{1,4}|[1-9][0-9]{4})\\s*[,)]",
+      "description": "PBKDF2 with fewer than ~100k iterations lets attackers brute-force a 4-6 digit PIN or short password offline in seconds.",
+      "recommendation": "Use ≥ 210,000 iterations of PBKDF2-HMAC-SHA512 (OWASP 2023+) with a random 16-byte salt, or better: never derive keys from a PIN on-device – gate a Keystore key with user authentication.",
+      "fix": {
+        "java": "byte[] salt = new byte[16];\nnew SecureRandom().nextBytes(salt);\nPBEKeySpec spec = new PBEKeySpec(password, salt, 210_000, 256);\nSecretKeyFactory f = SecretKeyFactory.getInstance(\"PBKDF2WithHmacSHA512\");\nbyte[] keyBytes = f.generateSecret(spec).getEncoded();\nspec.clearPassword();"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "CRYPTO-SHORT-RSA-KEY",
+      "title": "RSA/DSA key shorter than 2048 bits",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-CRYPTO-1",
+      "cwe": "CWE-326",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "\\.initialize\\(\\s*(?:512|768|1024)\\s*[,)]|RSAKeyGenParameterSpec\\(\\s*(?:512|768|1024)\\s*,",
+      "fileRequires": "KeyPairGenerator|RSAKeyGenParameterSpec",
+      "description": "RSA keys below 2048 bits are factorable with modest resources and are not allowed by PCI DSS.",
+      "recommendation": "Use RSA ≥ 3072 bits or EC P-256 keys generated in the Android Keystore.",
+      "autofix": {
+        "find": "\\b(?:512|768|1024)\\b",
+        "replace": "3072"
+      },
+      "fix": {
+        "java": "KeyPairGenerator kpg = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, \"AndroidKeyStore\");\nkpg.initialize(new KeyGenParameterSpec.Builder(\"signing_key\", KeyProperties.PURPOSE_SIGN)\n        .setAlgorithmParameterSpec(new ECGenParameterSpec(\"secp256r1\"))\n        .setDigests(KeyProperties.DIGEST_SHA256)\n        .build());\nKeyPair kp = kpg.generateKeyPair();"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "NET-TRUST-ALL-CERTS",
+      "title": "TrustManager accepts every certificate",
+      "severity": "critical",
+      "category": "Security",
+      "masvs": "MASVS-NETWORK-1",
+      "cwe": "CWE-295",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "multiline": true,
+      "pattern": [
+        "checkServerTrusted\\s*\\([^)]*\\)\\s*(?:throws\\s+[\\w.,\\s]+)?\\{\\s*(?://[^\\n]*\\s*)*\\}",
+        "checkServerTrusted\\s*\\([^)]*\\)\\s*(?::\\s*Unit\\s*)?(?:\\{\\s*(?://[^\\n]*\\s*)*\\}|=\\s*Unit)"
+      ],
+      "description": "An empty checkServerTrusted() disables TLS certificate validation. Anyone on the network (public Wi-Fi, malicious proxy) can intercept and modify payment traffic.",
+      "recommendation": "Delete the custom TrustManager and use the platform default. For pinning use OkHttp CertificatePinner or a network-security-config <pin-set>.",
+      "fix": {
+        "java": "// Use default TLS validation + certificate pinning\nCertificatePinner pinner = new CertificatePinner.Builder()\n        .add(\"api.yourpay.com\", \"sha256/PRIMARY_SPKI_HASH_BASE64=\")\n        .add(\"api.yourpay.com\", \"sha256/BACKUP_SPKI_HASH_BASE64=\")\n        .build();\nOkHttpClient client = new OkHttpClient.Builder()\n        .certificatePinner(pinner)\n        .build();          // no custom sslSocketFactory / TrustManager",
+        "kotlin": "val pinner = CertificatePinner.Builder()\n    .add(\"api.yourpay.com\", \"sha256/PRIMARY_SPKI_HASH_BASE64=\")\n    .add(\"api.yourpay.com\", \"sha256/BACKUP_SPKI_HASH_BASE64=\")\n    .build()\nval client = OkHttpClient.Builder()\n    .certificatePinner(pinner)\n    .build()   // default TrustManager"
+      },
+      "examples": [
+        {
+          "bad": "public void checkServerTrusted(X509Certificate[] chain, String authType) {\n}",
+          "lang": "java"
+        }
+      ],
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "NET-HOSTNAME-VERIFIER",
+      "title": "Hostname verification disabled",
+      "severity": "critical",
+      "category": "Security",
+      "masvs": "MASVS-NETWORK-1",
+      "cwe": "CWE-297",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "multiline": true,
+      "pattern": [
+        "ALLOW_ALL_HOSTNAME_VERIFIER|AllowAllHostnameVerifier|NoopHostnameVerifier",
+        "boolean\\s+verify\\s*\\(\\s*String\\s+\\w+\\s*,\\s*SSLSession\\s+\\w+\\s*\\)\\s*\\{\\s*return\\s+true\\s*;\\s*\\}",
+        "fun\\s+verify\\s*\\([^)]*SSLSession[^)]*\\)\\s*(?::\\s*Boolean)?\\s*(?:=\\s*true|\\{\\s*return\\s+true\\s*\\})",
+        "hostnameVerifier\\s*(?:\\(|\\{)\\s*(?:\\(\\s*)?(?:\\w+|_)\\s*,\\s*(?:\\w+|_)\\s*\\)?\\s*->\\s*true",
+        "setHostnameVerifier\\(\\s*\\(\\s*\\w+\\s*,\\s*\\w+\\s*\\)\\s*->\\s*true"
+      ],
+      "description": "A HostnameVerifier that always returns true accepts a valid certificate for any domain, enabling trivial man-in-the-middle attacks.",
+      "recommendation": "Remove the custom verifier; HttpsURLConnection and OkHttp verify hostnames correctly by default.",
+      "fix": {
+        "java": "// Simply do not override the hostname verifier\nOkHttpClient client = new OkHttpClient.Builder().build();\nHttpsURLConnection conn = (HttpsURLConnection) url.openConnection(); // default verifier",
+        "kotlin": "val client = OkHttpClient.Builder().build()   // default OkHostnameVerifier"
+      },
+      "examples": [
+        {
+          "bad": "builder.hostnameVerifier { _, _ -> true }",
+          "lang": "kotlin"
+        }
+      ],
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "NET-WEAK-TLS",
+      "title": "Obsolete SSL/TLS protocol version",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-NETWORK-1",
+      "cwe": "CWE-326",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "SSLContext\\.getInstance\\(\\s*\"(?:SSL|SSLv2|SSLv3|TLSv1|TLSv1\\.1)\"\\s*\\)|TlsVersion\\.(?:SSL_3_0|TLS_1_0|TLS_1_1)\\b|setEnabledProtocols\\([^)]*\"(?:SSLv3|TLSv1|TLSv1\\.1)\"",
+      "description": "SSLv3, TLS 1.0 and 1.1 are deprecated (POODLE, BEAST) and prohibited by PCI DSS.",
+      "recommendation": "Use SSLContext.getInstance(\"TLS\") (negotiates 1.2/1.3) and restrict OkHttp ConnectionSpec to TLS 1.2+.",
+      "autofix": {
+        "find": "\"(?:SSL|SSLv2|SSLv3|TLSv1|TLSv1\\.1)\"",
+        "replace": "\"TLS\""
+      },
+      "fix": {
+        "java": "ConnectionSpec spec = new ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS)\n        .tlsVersions(TlsVersion.TLS_1_3, TlsVersion.TLS_1_2)\n        .build();\nOkHttpClient client = new OkHttpClient.Builder()\n        .connectionSpecs(Collections.singletonList(spec))\n        .build();"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "NET-CLEARTEXT-URL",
+      "title": "Cleartext HTTP endpoint",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-NETWORK-1",
+      "cwe": "CWE-319",
+      "languages": [
+        "java",
+        "kotlin",
+        "xml",
+        "js",
+        "html",
+        "properties",
+        "json",
+        "gradle"
+      ],
+      "confidence": "medium",
+      "pattern": "[\"\\'>=]\\s*http://(?!localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0|schemas\\.android\\.com|schemas\\.microsoft\\.com|www\\.w3\\.org|ns\\.adobe\\.com|xmlpull\\.org|www\\.apache\\.org|apache\\.org|java\\.sun\\.com|xml\\.org|purl\\.org|example\\.(?:com|org))[A-Za-z0-9]",
+      "exclude": "xmlns[:=]|<!DOCTYPE|license|License|LICENSE",
+      "pathExclude": "(^|/)res/values[^/]*/strings\\.xml$|(^|/)LICENSE",
+      "description": "Requests to http:// URLs travel unencrypted. Payment data, session tokens and API responses can be read and modified by network attackers (also blocked by default on API 28+, causing runtime failures).",
+      "recommendation": "Use https:// for every endpoint and enforce it with a network security config (cleartextTrafficPermitted=\"false\").",
+      "autofix": {
+        "find": "http://",
+        "replace": "https://"
+      },
+      "fix": {
+        "any": "// Use TLS for every endpoint\nprivate static final String BASE_URL = \"https://api.yourpay.com/\";"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "NET-NSC-CLEARTEXT",
+      "title": "Network security config permits cleartext",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-NETWORK-1",
+      "cwe": "CWE-319",
+      "languages": [
+        "xml"
+      ],
+      "pathInclude": "(^|/)res/xml/[^/]+\\.xml$",
+      "pattern": "cleartextTrafficPermitted\\s*=\\s*\"true\"",
+      "description": "cleartextTrafficPermitted=\"true\" allows unencrypted HTTP for the configured domains (or all domains in base-config).",
+      "recommendation": "Set cleartextTrafficPermitted=\"false\"; if a local test server needs HTTP, put it inside <debug-overrides>.",
+      "autofix": {
+        "find": "cleartextTrafficPermitted\\s*=\\s*\"true\"",
+        "replace": "cleartextTrafficPermitted=\"false\""
+      },
+      "fix": {
+        "xml": "<network-security-config>\n    <base-config cleartextTrafficPermitted=\"false\" />\n    <domain-config cleartextTrafficPermitted=\"false\">\n        <domain includeSubdomains=\"true\">api.yourpay.com</domain>\n        <pin-set expiration=\"2027-12-31\">\n            <pin digest=\"SHA-256\">PRIMARY_SPKI_SHA256_BASE64=</pin>\n            <pin digest=\"SHA-256\">BACKUP_SPKI_SHA256_BASE64=</pin>\n        </pin-set>\n    </domain-config>\n</network-security-config>"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "NET-NSC-USER-CA",
+      "title": "User-installed CA certificates trusted in release",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-NETWORK-1",
+      "cwe": "CWE-295",
+      "languages": [
+        "xml"
+      ],
+      "pathInclude": "(^|/)res/xml/[^/]+\\.xml$",
+      "multiline": true,
+      "pattern": "<(?:base-config|domain-config)\\b(?:(?!</(?:base-config|domain-config)>).)*?<certificates\\s+src\\s*=\\s*\"user\"",
+      "description": "Trusting user-added CAs outside <debug-overrides> lets anyone who can install a certificate (malware, MDM, a victim tricked by a phisher) intercept TLS traffic.",
+      "recommendation": "Trust only system CAs in release; keep user CAs inside <debug-overrides> for testing.",
+      "fix": {
+        "xml": "<network-security-config>\n    <base-config>\n        <trust-anchors>\n            <certificates src=\"system\" />\n        </trust-anchors>\n    </base-config>\n    <debug-overrides>\n        <trust-anchors>\n            <certificates src=\"user\" />\n        </trust-anchors>\n    </debug-overrides>\n</network-security-config>"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "NET-NSC-OVERRIDE-PINS",
+      "title": "Pinning can be overridden by custom CAs",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-NETWORK-2",
+      "cwe": "CWE-295",
+      "languages": [
+        "xml"
+      ],
+      "pathInclude": "(^|/)res/xml/[^/]+\\.xml$",
+      "pattern": "overridePins\\s*=\\s*\"true\"",
+      "description": "overridePins=\"true\" makes the configured trust anchors bypass certificate pinning.",
+      "recommendation": "Remove overridePins or set it to false in release configurations.",
+      "autofix": {
+        "find": "overridePins\\s*=\\s*\"true\"",
+        "replace": "overridePins=\"false\""
+      },
+      "fix": {
+        "xml": "<certificates src=\"system\" overridePins=\"false\" />"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "NET-NO-PINNING",
+      "title": "No certificate pinning found",
+      "severity": "high",
+      "category": "Security",
+      "scope": "project",
+      "masvs": "MASVS-NETWORK-2",
+      "cwe": "CWE-295",
+      "languages": [
+        "java",
+        "kotlin",
+        "xml"
+      ],
+      "confidence": "medium",
+      "projectAbsent": "CertificatePinner|<pin-set|TrustKit|PinningTrustManager|certificatePinner|SslPinning|sha256/[A-Za-z0-9+/=]{20,}",
+      "projectRequires": "OkHttpClient|HttpsURLConnection|Retrofit|HttpURLConnection|Volley|ktor",
+      "description": "No certificate pinning implementation was detected. Payment apps should pin their backend certificates so a rogue or compromised CA (or a user-installed proxy CA) cannot intercept transactions.",
+      "recommendation": "Pin the SPKI hashes of your API endpoints (primary + backup) with OkHttp CertificatePinner or a network-security-config <pin-set>, and plan pin rotation.",
+      "fix": {
+        "kotlin": "// OkHttp\nval client = OkHttpClient.Builder()\n    .certificatePinner(\n        CertificatePinner.Builder()\n            .add(\"api.yourpay.com\", \"sha256/PRIMARY_SPKI_HASH_BASE64=\")\n            .add(\"api.yourpay.com\", \"sha256/BACKUP_SPKI_HASH_BASE64=\")\n            .build()\n    )\n    .build()\n\n// or res/xml/network_security_config.xml\n// <domain-config>\n//   <domain includeSubdomains=\"true\">api.yourpay.com</domain>\n//   <pin-set expiration=\"2027-12-31\">\n//     <pin digest=\"SHA-256\">PRIMARY_SPKI_SHA256_BASE64=</pin>\n//     <pin digest=\"SHA-256\">BACKUP_SPKI_SHA256_BASE64=</pin>\n//   </pin-set>\n// </domain-config>"
+      }
+    },
+    {
+      "id": "WEB-SSL-ERROR-PROCEED",
+      "title": "WebView ignores TLS errors (handler.proceed())",
+      "severity": "critical",
+      "category": "Security",
+      "masvs": "MASVS-NETWORK-1",
+      "cwe": "CWE-295",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "\\b\\w+\\??\\.proceed\\s*\\(\\s*\\)",
+      "fileRequires": "onReceivedSslError",
+      "description": "Calling SslErrorHandler.proceed() loads pages despite invalid certificates, so a man-in-the-middle can inject a fake payment/3-D Secure page. Google Play also rejects apps doing this.",
+      "recommendation": "Always call handler.cancel() and show an error; never proceed on SSL errors.",
+      "autofix": {
+        "find": "\\.proceed\\s*\\(\\s*\\)",
+        "replace": ".cancel()"
+      },
+      "fix": {
+        "java": "@Override\npublic void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {\n    handler.cancel();                 // never proceed()\n    showSecureConnectionError();      // inform the user\n}",
+        "kotlin": "override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {\n    handler.cancel()          // never proceed()\n    showSecureConnectionError()\n}"
+      },
+      "examples": [
+        {
+          "bad": "@Override\npublic void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {\n    handler.proceed();\n}",
+          "lang": "java"
+        }
+      ],
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "WEB-JS-INTERFACE",
+      "title": "JavaScript bridge exposed to WebView content",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-2",
+      "cwe": "CWE-749",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "\\.addJavascriptInterface\\s*\\(",
+      "description": "Any page loaded in this WebView (including injected or redirected content) can call the exposed Java/Kotlin methods – e.g. read tokens or trigger payments.",
+      "recommendation": "Only load your own HTTPS origins, validate the origin inside every @JavascriptInterface method, expose minimal methods, or use WebViewCompat.addWebMessageListener with an allowed-origin list.",
+      "fix": {
+        "kotlin": "// AndroidX WebKit: origin-restricted messaging instead of addJavascriptInterface\nif (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {\n    WebViewCompat.addWebMessageListener(\n        webView, \"PayBridge\", setOf(\"https://pay.yourpay.com\")\n    ) { _, message, sourceOrigin, isMainFrame, _ ->\n        if (isMainFrame && sourceOrigin.toString() == \"https://pay.yourpay.com\") {\n            handlePaymentMessage(message.data)\n        }\n    }\n}"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "WEB-FILE-ACCESS",
+      "title": "WebView file access from URLs enabled",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-2",
+      "cwe": "CWE-200",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "setAllow(?:FileAccessFromFileURLs|UniversalAccessFromFileURLs)\\s*\\(\\s*true\\s*\\)|allow(?:FileAccessFromFileURLs|UniversalAccessFromFileURLs)\\s*=\\s*true",
+      "description": "Allowing file:// pages to read other files or any origin lets malicious HTML steal app-private data (tokens, databases).",
+      "recommendation": "Set these flags to false (the default since API 16) and serve local content through WebViewAssetLoader over https://appassets.androidplatform.net.",
+      "autofix": {
+        "find": "true",
+        "replace": "false"
+      },
+      "fix": {
+        "kotlin": "webView.settings.apply {\n    allowFileAccess = false\n    allowContentAccess = false\n    allowFileAccessFromFileURLs = false\n    allowUniversalAccessFromFileURLs = false\n}\nval assetLoader = WebViewAssetLoader.Builder()\n    .addPathHandler(\"/assets/\", WebViewAssetLoader.AssetsPathHandler(this))\n    .build()"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "WEB-ALLOW-FILE-ACCESS",
+      "title": "WebView allowFileAccess enabled",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-2",
+      "cwe": "CWE-200",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "setAllowFileAccess\\s*\\(\\s*true\\s*\\)|\\ballowFileAccess\\s*=\\s*true",
+      "description": "file:// access inside a WebView increases the impact of XSS / malicious content (local file theft).",
+      "recommendation": "Disable file access and use WebViewAssetLoader for bundled content.",
+      "autofix": {
+        "find": "true",
+        "replace": "false"
+      },
+      "fix": {
+        "java": "WebSettings s = webView.getSettings();\ns.setAllowFileAccess(false);\ns.setAllowContentAccess(false);"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "WEB-JS-ENABLED",
+      "title": "JavaScript enabled in WebView",
+      "severity": "low",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-2",
+      "cwe": "CWE-79",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "low",
+      "pattern": "setJavaScriptEnabled\\s*\\(\\s*true\\s*\\)|javaScriptEnabled\\s*=\\s*true",
+      "description": "JavaScript is often required (e.g. 3-D Secure, hosted checkout), but combined with untrusted URLs, JS bridges or file access it becomes exploitable.",
+      "recommendation": "Only enable JavaScript for WebViews that load your own HTTPS origins; enforce an allow-list in shouldOverrideUrlLoading.",
+      "fix": {
+        "kotlin": "webView.settings.javaScriptEnabled = true   // only for trusted origin\nwebView.webViewClient = object : WebViewClient() {\n    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {\n        val host = request.url.host ?: return true\n        return !(request.url.scheme == \"https\" && host in ALLOWED_HOSTS)  // block others\n    }\n}"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "WEB-MIXED-CONTENT",
+      "title": "WebView allows mixed (HTTP) content",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-NETWORK-1",
+      "cwe": "CWE-319",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "MIXED_CONTENT_ALWAYS_ALLOW|MIXED_CONTENT_COMPATIBILITY_MODE",
+      "description": "HTTPS pages may load scripts over HTTP, which an attacker can replace to take over a checkout page.",
+      "recommendation": "Use WebSettings.MIXED_CONTENT_NEVER_ALLOW.",
+      "autofix": {
+        "find": "MIXED_CONTENT_(?:ALWAYS_ALLOW|COMPATIBILITY_MODE)",
+        "replace": "MIXED_CONTENT_NEVER_ALLOW"
+      },
+      "fix": {
+        "java": "webView.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "WEB-DEBUGGING",
+      "title": "WebView remote debugging enabled",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-RESILIENCE-4",
+      "cwe": "CWE-489",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "setWebContentsDebuggingEnabled\\s*\\(\\s*true\\s*\\)",
+      "exclude": "BuildConfig\\.DEBUG|isDebug",
+      "description": "Remote debugging lets anyone with USB access inspect and manipulate WebView pages, cookies and JavaScript state.",
+      "recommendation": "Enable only for debug builds: WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG).",
+      "autofix": {
+        "find": "setWebContentsDebuggingEnabled\\s*\\(\\s*true\\s*\\)",
+        "replace": "setWebContentsDebuggingEnabled(BuildConfig.DEBUG)"
+      },
+      "fix": {
+        "java": "WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "WEB-LOADURL-INTENT",
+      "title": "WebView loads a URL taken from an Intent",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-2",
+      "cwe": "CWE-601",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "pattern": "\\.loadUrl\\s*\\(\\s*(?:getIntent\\(\\)|intent)\\s*[.?]+\\s*(?:getStringExtra|getData|data|getDataString|dataString|extras)|loadUrl\\s*\\([^)]*getQueryParameter",
+      "description": "A URL coming from an exported component or deep link lets attackers open phishing pages inside your trusted app UI (and reach any JS bridge).",
+      "recommendation": "Validate scheme and host against an allow-list before loading; never forward arbitrary URLs.",
+      "fix": {
+        "kotlin": "val target = intent.data ?: return\nval allowed = target.scheme == \"https\" && target.host in setOf(\"pay.yourpay.com\", \"3ds.yourpay.com\")\nif (allowed) webView.loadUrl(target.toString()) else finish()"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "WEB-SAVE-PASSWORD",
+      "title": "WebView stores passwords",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-STORAGE-1",
+      "cwe": "CWE-522",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "setSavePassword\\s*\\(\\s*true\\s*\\)|setSaveFormData\\s*\\(\\s*true\\s*\\)",
+      "description": "Saved form data/passwords are stored in plaintext in the WebView database.",
+      "recommendation": "Disable password/form saving.",
+      "autofix": {
+        "find": "true",
+        "replace": "false"
+      },
+      "fix": {
+        "java": "webView.getSettings().setSaveFormData(false);"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "STORE-WORLD-READABLE",
+      "title": "World-readable/writable file mode",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-STORAGE-1",
+      "cwe": "CWE-276",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "MODE_WORLD_(?:READABLE|WRITEABLE)",
+      "description": "Files or preferences created with world-readable/writeable modes can be read or replaced by any app (throws SecurityException on API 24+).",
+      "recommendation": "Use Context.MODE_PRIVATE and share files only through a FileProvider.",
+      "autofix": {
+        "find": "(?:Context\\.)?MODE_WORLD_(?:READABLE|WRITEABLE)",
+        "replace": "Context.MODE_PRIVATE"
+      },
+      "fix": {
+        "java": "SharedPreferences prefs = context.getSharedPreferences(\"settings\", Context.MODE_PRIVATE);"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "STORE-SENSITIVE-PREFS",
+      "title": "Sensitive data stored in plain SharedPreferences",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-STORAGE-1",
+      "cwe": "CWE-312",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "pattern": "\\.put(?:String|Int|Long|StringSet)\\s*\\(\\s*\"?[\\w.]*(?i:password|passwd|passcode|\\bpin\\b|pinCode|cvv|cvc|card_?num|cardNo|\\bpan\\b|otp|token|secret|ssn|account_?(?:no|num)|iban|private_?key)[\\w.]*\"?\\s*,",
+      "fileRequires": "SharedPreferences|getSharedPreferences|PreferenceManager|\\.edit\\(\\)",
+      "fileExcludes": "EncryptedSharedPreferences|MasterKey|EncryptedFile|Tink|Aead",
+      "description": "SharedPreferences are an unencrypted XML file. On rooted devices, through backups or forensic extraction, stored PINs, tokens or card data are exposed.",
+      "recommendation": "Do not store PAN/CVV at all (PCI DSS). For tokens use EncryptedSharedPreferences / DataStore encrypted with Tink and a Keystore master key.",
+      "fix": {
+        "kotlin": "val masterKey = MasterKey.Builder(context)\n    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)\n    .build()\nval securePrefs = EncryptedSharedPreferences.create(\n    context, \"secure_prefs\", masterKey,\n    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,\n    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM\n)\nsecurePrefs.edit().putString(\"auth_token\", token).apply()",
+        "java": "MasterKey masterKey = new MasterKey.Builder(context)\n        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)\n        .build();\nSharedPreferences securePrefs = EncryptedSharedPreferences.create(\n        context, \"secure_prefs\", masterKey,\n        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,\n        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);\nsecurePrefs.edit().putString(\"auth_token\", token).apply();"
+      },
+      "examples": [
+        {
+          "bad": "prefs.edit().putString(\"user_password\", password).apply();",
+          "lang": "java"
+        }
+      ],
+      "scope": "line"
+    },
+    {
+      "id": "STORE-EXTERNAL",
+      "title": "Data written to shared external storage",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-STORAGE-2",
+      "cwe": "CWE-922",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "pattern": "Environment\\.getExternalStorage(?:Directory|PublicDirectory)\\s*\\(|getExternalStorageDirectory\\(",
+      "description": "Files on shared storage are readable by other apps (and users). Statements, receipts or logs with PII must not be stored there.",
+      "recommendation": "Store files in context.getFilesDir()/getCacheDir() (app-private) or use MediaStore only for content the user explicitly exports.",
+      "fix": {
+        "java": "File dir = new File(context.getFilesDir(), \"receipts\");   // app-private\ndir.mkdirs();\nFile receipt = new File(dir, receiptId + \".pdf\");"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "STORE-SQL-INJECTION",
+      "title": "SQL query built by string concatenation",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-89",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": [
+        "\\.(?:rawQuery|execSQL)\\s*\\(\\s*(?:\"[^\"]*\"\\s*\\+|[\\w.]+\\s*\\+)",
+        "\\.(?:rawQuery|execSQL)\\s*\\(\\s*\"[^\"]*\\$\\{?\\w",
+        "\\.(?:rawQuery|execSQL)\\s*\\(\\s*String\\.format\\("
+      ],
+      "description": "Concatenating input into SQL allows injection: attackers (via exported providers, deep links or a compromised server) can read or alter transactions.",
+      "recommendation": "Use parameterised queries (selectionArgs / bindArgs) or Room DAOs.",
+      "fix": {
+        "java": "Cursor c = db.rawQuery(\n        \"SELECT * FROM transactions WHERE account_id = ? AND status = ?\",\n        new String[]{ accountId, status });",
+        "kotlin": "val c = db.rawQuery(\n    \"SELECT * FROM transactions WHERE account_id = ? AND status = ?\",\n    arrayOf(accountId, status)\n)"
+      },
+      "examples": [
+        {
+          "bad": "Cursor c = db.rawQuery(\"SELECT * FROM cards WHERE user = '\" + user + \"'\", null);",
+          "lang": "java"
+        }
+      ],
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "STORE-CLIPBOARD",
+      "title": "Sensitive data copied to clipboard",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-3",
+      "cwe": "CWE-200",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "pattern": "ClipData\\.newPlainText\\s*\\([^;]*(?i:password|passwd|passcode|\\bpin\\b|pinCode|cvv|cvc|card_?num|cardNo|\\bpan\\b|otp|token|secret|ssn|account_?(?:no|num)|iban|private_?key)|setPrimaryClip\\s*\\([^;]*(?i:password|passwd|passcode|\\bpin\\b|pinCode|cvv|cvc|card_?num|cardNo|\\bpan\\b|otp|token|secret|ssn|account_?(?:no|num)|iban|private_?key)",
+      "description": "Clipboard contents are readable by other apps (keyboards, background apps on older Android) and synced across devices.",
+      "recommendation": "Avoid copying card numbers/OTP/tokens; if unavoidable mark the clip sensitive (EXTRA_IS_SENSITIVE, API 33) and clear it after a short time.",
+      "fix": {
+        "kotlin": "val clip = ClipData.newPlainText(\"account\", maskedValue)\nif (Build.VERSION.SDK_INT >= 33) {\n    clip.description.extras = PersistableBundle().apply {\n        putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)\n    }\n}\nclipboard.setPrimaryClip(clip)"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "LOG-SENSITIVE",
+      "title": "Sensitive data written to logs",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-STORAGE-2",
+      "cwe": "CWE-532",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "\\b(?:Log\\.(?:v|d|i|w|e|wtf)|Timber\\.(?:v|d|i|w|e|wtf)|System\\.(?:out|err)\\.print(?:ln|f)?|println)\\s*\\([^;]*(?i:password|passwd|passcode|\\bpin\\b|pinCode|cvv|cvc|card_?num|cardNo|\\bpan\\b|otp|token|secret|ssn|account_?(?:no|num)|iban|private_?key)",
+      "exclude": "\"[^\"]*(?i:password|passwd|passcode|\\bpin\\b|pinCode|cvv|cvc|card_?num|cardNo|\\bpan\\b|otp|token|secret|ssn|account_?(?:no|num)|iban|private_?key)[^\"]*(?:invalid|failed|error|missing|expired|required|mismatch|incorrect)",
+      "description": "Logcat is readable via ADB, bug-report tools and (on old devices) other apps. Logging PINs, card data or tokens leaks them permanently.",
+      "recommendation": "Never log secrets. Strip debug logs in release (R8 -assumenosideeffects) and log only masked identifiers.",
+      "fix": {
+        "java": "// Log only non-sensitive, masked values and only in debug builds\nif (BuildConfig.DEBUG) {\n    Log.d(TAG, \"Payment submitted for card ****\" + last4);\n}\n\n# proguard-rules.pro (removes Log calls in release)\n-assumenosideeffects class android.util.Log {\n    public static int v(...); public static int d(...); public static int i(...);\n}",
+        "kotlin": "if (BuildConfig.DEBUG) {\n    Log.d(TAG, \"Payment submitted for card ****$last4\")\n}"
+      },
+      "examples": [
+        {
+          "bad": "Log.d(\"Auth\", \"Login with password: \" + password);",
+          "lang": "java"
+        },
+        {
+          "bad": "Log.i(TAG, \"OTP received $otp\")",
+          "lang": "kotlin"
+        }
+      ],
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "LOG-DEBUG-CALLS",
+      "title": "Debug logging left in production code",
+      "severity": "low",
+      "category": "Quality",
+      "masvs": "MASVS-STORAGE-2",
+      "cwe": "CWE-532",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "maxPerFile": 1,
+      "confidence": "medium",
+      "pattern": "\\bLog\\.(?:v|d)\\s*\\(|System\\.out\\.print",
+      "exclude": "BuildConfig\\.DEBUG",
+      "description": "Verbose/debug logs expose internal flow and data in release builds and cost performance (reported once per file).",
+      "recommendation": "Use Timber with a release tree that drops debug logs, or strip android.util.Log with R8 -assumenosideeffects.",
+      "fix": {
+        "kotlin": "// Application.onCreate\nif (BuildConfig.DEBUG) Timber.plant(Timber.DebugTree())\n// usage\nTimber.d(\"Loaded %d transactions\", list.size)"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "LOG-PRINT-STACKTRACE",
+      "title": "printStackTrace() used for error handling",
+      "severity": "low",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-209",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "maxPerFile": 2,
+      "pattern": "\\.printStackTrace\\s*\\(\\s*\\)",
+      "description": "Stack traces go to logcat (information leak) and the error is otherwise swallowed, hiding failures in payment flows.",
+      "recommendation": "Log through your logging/crash-reporting facade with context, and handle or propagate the error.",
+      "autofix": {
+        "find": "(\\w+)\\.printStackTrace\\s*\\(\\s*\\)",
+        "replace": "Log.e(TAG, \"Operation failed\", \\1)"
+      },
+      "fix": {
+        "java": "} catch (IOException e) {\n    Log.e(TAG, \"Payment request failed\", e);\n    callback.onError(PaymentError.NETWORK);\n}"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "SECRET-HARDCODED",
+      "title": "Hard-coded credential or API secret",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-STORAGE-1",
+      "cwe": "CWE-798",
+      "languages": [
+        "java",
+        "kotlin",
+        "properties",
+        "gradle",
+        "js"
+      ],
+      "confidence": "medium",
+      "pattern": "(?i)\\b(?:api_?key|api_?secret|client_?secret|secret_?key|private_?key|access_?token|auth_?token|merchant_?(?:key|secret|salt)|salt|password|passwd|encryption_?key|signing_?key|hmac_?key)\\w*\\s*(?:[:=]|=>)\\s*(?:@\\w+\\s+)?\"[^\"\\s$]{8,}\"",
+      "exclude": "(?i)\"(?:[a-z]+(?:_[a-z]+)+|[a-z]+(?:\\.[a-z]+)+|your[_-]|xxx|placeholder|example|changeme|dummy|test|\\*+)|BuildConfig\\.|getString\\(|R\\.string|System\\.getenv|_KEY\\s*=\\s*\"[A-Z_]+\"",
+      "description": "Secrets in source/APK are public: anyone can decompile the app and call your payment gateway or backend with them.",
+      "recommendation": "Keep secrets on the server. The app should authenticate users and receive short-lived, scoped tokens; use Play Integrity / App Check to protect APIs. Rotate exposed keys now.",
+      "fix": {
+        "kotlin": "// Fetch a short-lived token from your backend after user login instead of shipping a secret\nsuspend fun paymentToken(): String =\n    api.createPaymentSession(authHeader = \"Bearer ${session.accessToken}\").clientToken"
+      },
+      "examples": [
+        {
+          "bad": "private static final String API_SECRET = \"sk_9f8a7b6c5d4e3f2a1b\";",
+          "lang": "java"
+        }
+      ],
+      "scope": "line"
+    },
+    {
+      "id": "SECRET-PROVIDER-KEY",
+      "title": "Live payment/cloud provider secret key",
+      "severity": "critical",
+      "category": "Security",
+      "masvs": "MASVS-STORAGE-1",
+      "cwe": "CWE-798",
+      "languages": [
+        "java",
+        "kotlin",
+        "xml",
+        "properties",
+        "json",
+        "gradle",
+        "js",
+        "html"
+      ],
+      "pattern": [
+        "\\bsk_live_[0-9A-Za-z]{16,}",
+        "\\brk_live_[0-9A-Za-z]{16,}",
+        "\\bAKIA[0-9A-Z]{16}\\b",
+        "access_token\\$production\\$[0-9a-z]{16}\\$[0-9a-f]{32}",
+        "-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----",
+        "\\bxox[baprs]-[0-9A-Za-z-]{10,}",
+        "\\bgh[pousr]_[A-Za-z0-9]{36}\\b",
+        "\\bsq0csp-[0-9A-Za-z_-]{40,}",
+        "\\bAIza[0-9A-Za-z_-]{35}\\b(?=.*(?i:secret|server|admin))"
+      ],
+      "description": "A live secret key (Stripe, AWS, Braintree, Square, Slack, GitHub or a private key) is embedded in the app. It grants full API access – refunds, charges, data export.",
+      "recommendation": "Revoke and rotate the key immediately, move all secret-key operations to your server, and ship only publishable keys.",
+      "fix": {
+        "any": "// App ships only the publishable key; secret operations happen server-side\nPaymentConfiguration.init(context, BuildConfig.STRIPE_PUBLISHABLE_KEY) // pk_live_...\n// server: POST /payment-intents  (uses sk_live_ from a secrets manager)"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "SECRET-JWT",
+      "title": "Hard-coded JWT / bearer token",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-STORAGE-1",
+      "cwe": "CWE-798",
+      "languages": [
+        "java",
+        "kotlin",
+        "xml",
+        "properties",
+        "json",
+        "js"
+      ],
+      "pattern": "eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}",
+      "description": "A JSON Web Token is embedded in the app. If it is long-lived it gives API access to whoever extracts it.",
+      "recommendation": "Remove the token; obtain tokens at runtime after authentication and keep them in encrypted storage.",
+      "fix": {
+        "any": "// obtain at runtime\nval token = authRepository.login(credentials).accessToken\nsecureStore.saveToken(token)"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "SECRET-STRINGS-XML",
+      "title": "Secret stored in string resources",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-STORAGE-1",
+      "cwe": "CWE-798",
+      "languages": [
+        "xml"
+      ],
+      "pathInclude": "(^|/)res/values[^/]*/[^/]+\\.xml$",
+      "confidence": "medium",
+      "pattern": "<string\\s+name=\"[^\"]*(?i:secret|password|passwd|private_key|client_key|merchant_key|api_secret|auth_token|salt)[^\"]*\"[^>]*>[^<\\s]{8,}</string>",
+      "exclude": "(?i)>(?:enter|your|please|password|confirm|forgot|show|hide|invalid)",
+      "description": "String resources are trivially extracted from the APK (aapt / jadx).",
+      "recommendation": "Do not ship secrets in resources; move secret operations server-side.",
+      "fix": {
+        "xml": "<!-- Only non-secret, publishable identifiers belong in resources -->\n<string name=\"merchant_display_name\">YourPay</string>"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "IPC-PENDINGINTENT-MUTABLE",
+      "title": "PendingIntent without FLAG_IMMUTABLE",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-1",
+      "cwe": "CWE-927",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "PendingIntent\\.get(?:Activity|Service|Broadcast|ForegroundService)\\s*\\((?:(?!FLAG_IMMUTABLE)[^;])*\\)\\s*(?:[;)]|$)",
+      "exclude": "FLAG_IMMUTABLE|FLAG_MUTABLE",
+      "description": "Mutable PendingIntents can be modified by the receiving app to redirect actions or steal URI permissions; on API 31+ a mutability flag is mandatory (crash otherwise).",
+      "recommendation": "Add PendingIntent.FLAG_IMMUTABLE (use FLAG_MUTABLE only when strictly needed, with an explicit Intent).",
+      "fix": {
+        "java": "PendingIntent pi = PendingIntent.getActivity(\n        context, REQUEST_CODE,\n        new Intent(context, PaymentStatusActivity.class),   // explicit intent\n        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);",
+        "kotlin": "val pi = PendingIntent.getActivity(\n    context, REQUEST_CODE,\n    Intent(context, PaymentStatusActivity::class.java),\n    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE\n)"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "IPC-INTENT-REDIRECT",
+      "title": "Intent redirection (launching an Intent received from outside)",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-1",
+      "cwe": "CWE-940",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "pattern": "start(?:Activity|ActivityForResult|Service|ForegroundService)\\s*\\(\\s*(?:\\(Intent\\)\\s*)?(?:getIntent\\(\\)|intent)\\s*[.?]+\\s*(?:getParcelableExtra|getParcelable|extras)",
+      "description": "Forwarding an Intent supplied by another app lets attackers start your non-exported components (e.g. internal payment confirmation screens) or gain URI permissions.",
+      "recommendation": "Do not launch embedded Intents; or validate component/package and strip grant flags before launching.",
+      "fix": {
+        "kotlin": "val forward = IntentCompat.getParcelableExtra(intent, \"next\", Intent::class.java) ?: return\nval cn = forward.resolveActivity(packageManager)\nif (cn != null && cn.packageName == packageName && cn.className in ALLOWED_TARGETS) {\n    forward.removeFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)\n    startActivity(forward)\n}"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "IPC-IMPLICIT-BROADCAST",
+      "title": "Broadcast sent without receiver permission",
+      "severity": "low",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-1",
+      "cwe": "CWE-927",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "low",
+      "pattern": "\\bsendBroadcast\\s*\\(\\s*[\\w.()]+\\s*\\)\\s*;?\\s*$|\\bsendOrderedBroadcast\\s*\\(\\s*[\\w.()]+\\s*,\\s*null\\s*\\)",
+      "fileRequires": "(?i)(payment|transaction|txn|balance|token|otp|order)",
+      "description": "Implicit broadcasts without a permission can be received by any app, leaking payment status or tokens.",
+      "recommendation": "Use explicit intents (setPackage) or LocalBroadcast/Flow inside the process, or require a signature permission.",
+      "fix": {
+        "kotlin": "val intent = Intent(ACTION_PAYMENT_DONE).setPackage(packageName)\nsendBroadcast(intent, \"${packageName}.permission.INTERNAL\")"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "IPC-RECEIVER-NO-FLAG",
+      "title": "registerReceiver() without export flag",
+      "severity": "medium",
+      "category": "Quality",
+      "masvs": "MASVS-PLATFORM-1",
+      "cwe": "CWE-926",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "pattern": "(?<!Compat\\.)\\bregisterReceiver\\s*\\(\\s*[\\w.]+\\s*,\\s*[\\w.()]+\\s*\\)",
+      "description": "Since Android 14 (targetSdk 34) context-registered receivers must specify RECEIVER_EXPORTED or RECEIVER_NOT_EXPORTED (SecurityException otherwise). Without it on older targets the receiver is exported.",
+      "recommendation": "Use ContextCompat.registerReceiver(..., ContextCompat.RECEIVER_NOT_EXPORTED).",
+      "fix": {
+        "kotlin": "ContextCompat.registerReceiver(\n    context, receiver, IntentFilter(ACTION_PAYMENT_DONE),\n    ContextCompat.RECEIVER_NOT_EXPORTED\n)"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "IPC-DYNAMIC-CODE",
+      "title": "Dynamic code loading",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-94",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "pattern": "\\bnew\\s+(?:DexClassLoader|PathClassLoader|InMemoryDexClassLoader)\\s*\\(|\\b(?:DexClassLoader|InMemoryDexClassLoader)\\s*\\(",
+      "description": "Loading code at runtime (from storage or network) bypasses Play review and can be hijacked to run attacker code inside the payment app.",
+      "recommendation": "Ship all code in the APK / Play Feature Delivery. If unavoidable, load only from app-private storage and verify a signature first.",
+      "fix": {
+        "kotlin": "// Prefer Play Feature Delivery\nval request = SplitInstallRequest.newBuilder().addModule(\"checkout\").build()\nsplitInstallManager.startInstall(request)"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "IPC-RUNTIME-EXEC",
+      "title": "Shell command execution",
+      "severity": "low",
+      "category": "Security",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-78",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "low",
+      "pattern": "Runtime\\.getRuntime\\(\\)\\.exec\\s*\\(|\\bProcessBuilder\\s*\\(",
+      "exclude": "\"(?:su|which su|/system/xbin/which|getprop)\"",
+      "description": "Executing shell commands is rarely needed; with untrusted input it allows command injection.",
+      "recommendation": "Remove shell usage or pass a fixed argument array without user input.",
+      "fix": {
+        "java": "// avoid shell; if required use an argument array with constants only\nProcess p = new ProcessBuilder(\"/system/bin/getprop\", \"ro.build.version.sdk\").start();"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "PLAT-NO-FLAG-SECURE",
+      "title": "Payment screen does not block screenshots (FLAG_SECURE)",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-3",
+      "cwe": "CWE-200",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "scope": "file",
+      "confidence": "medium",
+      "fileRequires": "(?s)(?:extends\\s+\\w*(?:Activity|Fragment)\\b|:\\s*\\w*(?:Activity|Fragment)\\s*\\().*(?i:card_?number|cardNumber|cvv|cvc|\\bpin\\b|pinCode|otp|checkout|payment)",
+      "fileExcludes": "FLAG_SECURE|setRecentsScreenshotEnabled\\s*\\(\\s*false|SecureActivity|BaseSecure",
+      "pattern": "class\\s+\\w+",
+      "description": "Screens handling card data, PINs or OTPs can be captured by screenshots, screen recording, the recent-apps thumbnail or malicious accessibility/overlay apps.",
+      "recommendation": "Set WindowManager.LayoutParams.FLAG_SECURE in onCreate (ideally in a shared base activity for all sensitive screens).",
+      "fix": {
+        "java": "@Override\nprotected void onCreate(Bundle savedInstanceState) {\n    super.onCreate(savedInstanceState);\n    getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,\n                         WindowManager.LayoutParams.FLAG_SECURE);\n    setContentView(R.layout.activity_payment);\n}",
+        "kotlin": "override fun onCreate(savedInstanceState: Bundle?) {\n    super.onCreate(savedInstanceState)\n    window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)\n    setContentView(R.layout.activity_payment)\n}"
+      }
+    },
+    {
+      "id": "PLAT-SENSITIVE-INPUT",
+      "title": "Sensitive input field allows keyboard caching",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-3",
+      "cwe": "CWE-524",
+      "languages": [
+        "xml"
+      ],
+      "pathInclude": "(^|/)res/layout[^/]*/[^/]+\\.xml$",
+      "multiline": true,
+      "confidence": "medium",
+      "pattern": "<(?:EditText|[\\w.]*TextInputEditText|[\\w.]*AppCompatEditText)\\b(?:(?!/>|<)[\\s\\S])*?android:id=\"@\\+id/\\w*(?i:cvv|cvc|password|passwd|pin|card_?num\\w*|cardNumber|otp)\\w*\"(?:(?!/>|<)[\\s\\S])*?/?>",
+      "exclude": "textPassword|numberPassword|textNoSuggestions|textVisiblePassword|importantForAutofill=\"no\"",
+      "description": "Without a password/no-suggestions inputType the keyboard may learn and suggest card numbers, PINs or OTPs, and the value is shown in clear text.",
+      "recommendation": "Use inputType=\"numberPassword\" (PIN/CVV) or \"number|textNoSuggestions\" (card number) and disable autofill where appropriate.",
+      "fix": {
+        "xml": "<EditText\n    android:id=\"@+id/cvv\"\n    android:layout_width=\"wrap_content\"\n    android:layout_height=\"wrap_content\"\n    android:inputType=\"numberPassword\"\n    android:maxLength=\"4\"\n    android:importantForAutofill=\"no\" />"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "AUTH-BIOMETRIC-NO-CRYPTO",
+      "title": "Biometric authentication without CryptoObject",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-AUTH-2",
+      "cwe": "CWE-287",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "pattern": "\\.authenticate\\s*\\(\\s*[\\w.]+\\s*\\)",
+      "fileRequires": "BiometricPrompt",
+      "fileExcludes": "CryptoObject",
+      "description": "An event-based biometric check (onAuthenticationSucceeded without a CryptoObject) can be bypassed with Frida by calling the callback directly.",
+      "recommendation": "Bind the biometric to a Keystore key (setUserAuthenticationRequired(true)) and pass a CryptoObject; use the unlocked cipher to decrypt the token / sign the payment.",
+      "fix": {
+        "kotlin": "val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, \"AndroidKeyStore\")\nkeyGen.init(\n    KeyGenParameterSpec.Builder(\"bio_key\", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)\n        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)\n        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)\n        .setUserAuthenticationRequired(true)\n        .setInvalidatedByBiometricEnrollment(true)\n        .build()\n)\nval cipher = Cipher.getInstance(\"AES/GCM/NoPadding\").apply { init(Cipher.ENCRYPT_MODE, keyGen.generateKey()) }\nbiometricPrompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipher))\n// in onAuthenticationSucceeded: result.cryptoObject?.cipher!!.doFinal(paymentChallenge)"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "AUTH-FINGERPRINT-DEPRECATED",
+      "title": "Deprecated FingerprintManager API",
+      "severity": "low",
+      "category": "Quality",
+      "masvs": "MASVS-AUTH-2",
+      "cwe": "CWE-477",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "maxPerFile": 1,
+      "pattern": "\\bFingerprintManager(?:Compat)?\\b",
+      "description": "FingerprintManager is deprecated since API 28 and does not support face/iris or strong-biometric classes.",
+      "recommendation": "Migrate to androidx.biometric.BiometricPrompt with BIOMETRIC_STRONG and a CryptoObject.",
+      "fix": {
+        "kotlin": "val promptInfo = BiometricPrompt.PromptInfo.Builder()\n    .setTitle(\"Confirm payment\")\n    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)\n    .setNegativeButtonText(\"Cancel\")\n    .build()"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "RES-NO-ROOT-DETECTION",
+      "title": "No root / device-integrity detection",
+      "severity": "medium",
+      "category": "Security",
+      "scope": "project",
+      "masvs": "MASVS-RESILIENCE-1",
+      "cwe": "CWE-919",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "projectAbsent": "RootBeer|isRooted|isDeviceRooted|/system/xbin/su|/system/bin/su|Superuser\\.apk|test-keys|SafetyNet|IntegrityManager|StandardIntegrityManager|PlayIntegrity|magisk|detectRoot",
+      "description": "No root detection or Play Integrity check was found. On rooted/compromised devices malware can read app memory, hook payment logic and bypass local checks.",
+      "recommendation": "Use the Play Integrity API (verdict verified on your server) and react server-side (step-up auth, limits). Local root checks (e.g. RootBeer) are a supplementary signal only.",
+      "fix": {
+        "kotlin": "val integrityManager = IntegrityManagerFactory.createStandard(context)\nintegrityManager.prepareIntegrityToken(\n    PrepareIntegrityTokenRequest.builder().setCloudProjectNumber(CLOUD_PROJECT_NUMBER).build()\n).addOnSuccessListener { provider ->\n    provider.request(\n        StandardIntegrityTokenRequest.builder().setRequestHash(sha256(paymentPayload)).build()\n    ).addOnSuccessListener { response ->\n        api.submitPayment(paymentPayload, integrityToken = response.token()) // verify on server\n    }\n}"
+      }
+    },
+    {
+      "id": "RES-NO-TAMPER-CHECK",
+      "title": "No app signature / tamper verification",
+      "severity": "low",
+      "category": "Security",
+      "scope": "project",
+      "masvs": "MASVS-RESILIENCE-2",
+      "cwe": "CWE-354",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "projectAbsent": "GET_SIGNATURES|GET_SIGNING_CERTIFICATES|signingInfo|getApkContentsSigners|IntegrityManager|PlayIntegrity|appRecognitionVerdict",
+      "description": "The app never verifies its own signing certificate or uses Play Integrity app-recognition, so repackaged (trojanised) copies run unnoticed.",
+      "recommendation": "Use Play Integrity appIntegrity.appRecognitionVerdict on the server; optionally compare the signing certificate digest at runtime.",
+      "fix": {
+        "kotlin": "fun signingCertSha256(context: Context): String? {\n    val info = context.packageManager.getPackageInfo(\n        context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)\n    val signer = info.signingInfo?.apkContentsSigners?.firstOrNull() ?: return null\n    val digest = MessageDigest.getInstance(\"SHA-256\").digest(signer.toByteArray())\n    return Base64.encodeToString(digest, Base64.NO_WRAP)\n}\n// compare with the expected value delivered/verified by your server"
+      }
+    },
+    {
+      "id": "RES-NO-DEBUGGER-CHECK",
+      "title": "No debugger detection",
+      "severity": "info",
+      "category": "Security",
+      "scope": "project",
+      "masvs": "MASVS-RESILIENCE-4",
+      "cwe": "CWE-489",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "low",
+      "projectAbsent": "isDebuggerConnected|waitingForDebugger|TracerPid|FLAG_DEBUGGABLE",
+      "description": "The app does not check for an attached debugger, which makes runtime manipulation of payment logic easier.",
+      "recommendation": "Add a lightweight check (Debug.isDebuggerConnected, ApplicationInfo.FLAG_DEBUGGABLE) and report to the server; rely on Play Integrity for strong guarantees.",
+      "fix": {
+        "kotlin": "val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0\nif (!BuildConfig.DEBUG && (Debug.isDebuggerConnected() || debuggable)) {\n    securityReporter.report(\"debugger_detected\")\n}"
+      }
+    },
+    {
+      "id": "QUAL-MONEY-FLOAT",
+      "title": "Monetary value stored in float/double",
+      "severity": "high",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-681",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": [
+        "\\b(?:double|float|Double|Float)\\s+\\w*(?i:amount|price|balance|total|fee|money|cost|subtotal|tax|discount|charge|payment|refund|fare|wallet)\\w*\\s*[=;,)]",
+        "\\b(?:val|var)\\s+\\w*(?i:amount|price|balance|total|fee|money|cost|subtotal|tax|discount|charge|payment|refund|fare|wallet)\\w*\\s*:\\s*(?:Double|Float)\\b",
+        "\\b(?:val|var)\\s+\\w*(?i:amount|price|balance|total|fee|money|cost|subtotal|tax|discount|charge|payment|refund|fare|wallet)\\w*\\s*=\\s*\\d+\\.\\d+(?![fFdD]?\\w)"
+      ],
+      "exclude": "(?i)(percent|ratio|rate|lat|lng|longitude|latitude|alpha|scale|progress|elevation|dp\\b|px\\b|opacity|weight)",
+      "description": "Binary floating point cannot represent most decimal amounts exactly (0.1 + 0.2 != 0.3). Totals, fees, currency conversion and refunds will drift by cents and fail reconciliation.",
+      "recommendation": "Represent money as BigDecimal (with explicit scale and RoundingMode.HALF_EVEN) or as a long count of minor units (cents), plus a Currency.",
+      "fix": {
+        "java": "// minor units\nlong amountMinor = 1999L;                       // 19.99 EUR\nCurrency currency = Currency.getInstance(\"EUR\");\n\n// or BigDecimal with explicit scale\nBigDecimal amount = new BigDecimal(\"19.99\");\nBigDecimal total = amount.multiply(BigDecimal.valueOf(qty))\n        .setScale(currency.getDefaultFractionDigits(), RoundingMode.HALF_EVEN);",
+        "kotlin": "data class Money(val minorUnits: Long, val currency: Currency)\n\nval price = BigDecimal(\"19.99\")\nval total = price.multiply(BigDecimal(qty))\n    .setScale(currency.defaultFractionDigits, RoundingMode.HALF_EVEN)"
+      },
+      "examples": [
+        {
+          "bad": "double totalAmount = price * quantity;",
+          "lang": "java"
+        },
+        {
+          "bad": "var balance: Double = 0.0",
+          "lang": "kotlin"
+        }
+      ],
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "QUAL-BIGDECIMAL-DOUBLE",
+      "title": "BigDecimal created from a double",
+      "severity": "medium",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-681",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "new\\s+BigDecimal\\s*\\(\\s*-?\\d+\\.\\d+[dDfF]?\\s*\\)|\\bBigDecimal\\s*\\(\\s*-?\\d+\\.\\d+[dDfF]?\\s*\\)",
+      "description": "new BigDecimal(0.1) captures the binary approximation (0.1000000000000000055511151231257827...), defeating the purpose of BigDecimal.",
+      "recommendation": "Use new BigDecimal(\"0.10\") or BigDecimal.valueOf(double).",
+      "autofix": {
+        "find": "BigDecimal\\s*\\(\\s*(-?\\d+\\.\\d+)[dDfF]?\\s*\\)",
+        "replace": "BigDecimal(\"\\1\")"
+      },
+      "fix": {
+        "java": "BigDecimal fee = new BigDecimal(\"0.10\");\nBigDecimal rate = BigDecimal.valueOf(exchangeRateDouble);   // uses Double.toString"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "QUAL-BIGDECIMAL-DIVIDE",
+      "title": "BigDecimal.divide() without rounding mode",
+      "severity": "medium",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-248",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "fileRequires": "BigDecimal",
+      "pattern": "\\.divide\\s*\\(\\s*[^,()]+(?:\\([^()]*\\))?\\s*\\)",
+      "description": "divide() without a scale/RoundingMode throws ArithmeticException for non-terminating results (e.g. splitting 10.00 three ways), crashing the payment flow.",
+      "recommendation": "Always pass scale and RoundingMode (HALF_EVEN for financial rounding) or a MathContext.",
+      "fix": {
+        "java": "BigDecimal share = total.divide(BigDecimal.valueOf(3), 2, RoundingMode.HALF_EVEN);",
+        "kotlin": "val share = total.divide(BigDecimal(3), 2, RoundingMode.HALF_EVEN)"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "QUAL-BIGDECIMAL-EQUALS",
+      "title": "Amounts compared with BigDecimal.equals()",
+      "severity": "low",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-697",
+      "languages": [
+        "java"
+      ],
+      "fileRequires": "BigDecimal",
+      "confidence": "medium",
+      "pattern": "\\w*(?i:amount|price|balance|total|fee|money|cost|subtotal|tax|discount|charge|payment|refund|fare|wallet)\\w*\\s*\\.equals\\s*\\(",
+      "description": "BigDecimal.equals() also compares scale: 10.0 != 10.00, so a valid payment amount can be rejected.",
+      "recommendation": "Use compareTo(...) == 0 for numeric equality.",
+      "autofix": {
+        "find": "(\\w+)\\s*\\.equals\\s*\\(\\s*([^)]+)\\)",
+        "replace": "\\1.compareTo(\\2) == 0"
+      },
+      "fix": {
+        "java": "if (paidAmount.compareTo(expectedAmount) == 0) { ... }"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "QUAL-LOCALE-FORMAT",
+      "title": "Amount formatted without explicit Locale",
+      "severity": "low",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-1286",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "pattern": "String\\.format\\s*\\(\\s*\"[^\"]*%[-+ 0,(#]*\\d*\\.\\d*f|\"[^\"]*%[-+ 0,(#]*\\d*\\.\\d*f\"\\s*\\.format\\s*\\(",
+      "exclude": "Locale\\.",
+      "description": "With a default locale such as de_DE or fr_FR, %.2f produces '19,99'. Sent to an API or parsed back this breaks amounts.",
+      "recommendation": "Use Locale.US / Locale.ROOT for machine-readable values and NumberFormat.getCurrencyInstance(userLocale) for display.",
+      "autofix": {
+        "find": "String\\.format\\s*\\(\\s*\"",
+        "replace": "String.format(Locale.US, \""
+      },
+      "fix": {
+        "java": "String wire = String.format(Locale.US, \"%.2f\", amount);              // API payload\nString shown = NumberFormat.getCurrencyInstance(userLocale).format(amount); // UI"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "QUAL-EMPTY-CATCH",
+      "title": "Exception silently swallowed (empty catch)",
+      "severity": "medium",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-390",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "multiline": true,
+      "pattern": "catch\\s*\\(\\s*[\\w.|\\s:]+\\s*\\)\\s*\\{\\s*\\}",
+      "description": "Empty catch blocks hide failures – e.g. a failed signature check or network error may be treated as success.",
+      "recommendation": "Handle the error (fail closed for security checks), log it without sensitive data, or rethrow.",
+      "fix": {
+        "java": "} catch (GeneralSecurityException e) {\n    Log.e(TAG, \"Signature verification failed\", e);\n    throw new PaymentSecurityException(\"verification failed\", e); // fail closed\n}",
+        "kotlin": "} catch (e: GeneralSecurityException) {\n    Log.e(TAG, \"Signature verification failed\", e)\n    throw PaymentSecurityException(\"verification failed\", e)   // fail closed\n}"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "QUAL-STRING-EQ",
+      "title": "String compared with ==",
+      "severity": "medium",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-597",
+      "languages": [
+        "java"
+      ],
+      "pattern": "(?:[\\w)\\]]\\s*[!=]=\\s*\"[^\"]*\"|\"[^\"]*\"\\s*[!=]=\\s*[\\w(])",
+      "exclude": "^\\s*(?:@|case\\s)|char\\s|\\'",
+      "description": "In Java == compares references, so status/currency/response-code comparisons randomly fail.",
+      "recommendation": "Use \"literal\".equals(value) or Objects.equals(a, b).",
+      "autofix": {
+        "find": "\\b([\\w.]+(?:\\(\\))?)\\s*==\\s*(\"[^\"]*\")",
+        "replace": "\\2.equals(\\1)"
+      },
+      "fix": {
+        "java": "if (\"SUCCESS\".equals(response.getStatus())) { ... }"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "QUAL-DATEFORMAT-LOCALE",
+      "title": "SimpleDateFormat without Locale",
+      "severity": "low",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-1286",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "\\bSimpleDateFormat\\s*\\(\\s*\"[^\"]*\"\\s*\\)",
+      "description": "Using the default locale can produce non-ASCII digits or different calendars, breaking timestamps in signed payment requests.",
+      "recommendation": "Pass Locale.US for machine formats (or use java.time with DateTimeFormatter.ISO_*).",
+      "autofix": {
+        "find": "SimpleDateFormat\\s*\\(\\s*(\"[^\"]*\")\\s*\\)",
+        "replace": "SimpleDateFormat(\\1, Locale.US)"
+      },
+      "fix": {
+        "java": "SimpleDateFormat fmt = new SimpleDateFormat(\"yyyy-MM-dd'T'HH:mm:ss'Z'\", Locale.US);\nfmt.setTimeZone(TimeZone.getTimeZone(\"UTC\"));"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "QUAL-ASYNCTASK",
+      "title": "Deprecated AsyncTask",
+      "severity": "low",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-3",
+      "cwe": "CWE-477",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "maxPerFile": 1,
+      "pattern": "\\bextends\\s+AsyncTask\\b|:\\s*AsyncTask<|new\\s+AsyncTask<",
+      "description": "AsyncTask is deprecated (API 30), leaks Activities and loses results on configuration changes – risky for payment requests.",
+      "recommendation": "Use Kotlin coroutines (viewModelScope) or java.util.concurrent Executors with LiveData/Flow.",
+      "fix": {
+        "kotlin": "viewModelScope.launch {\n    val result = withContext(Dispatchers.IO) { repository.submitPayment(request) }\n    _state.value = result\n}"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "QUAL-GLOBALSCOPE",
+      "title": "GlobalScope coroutine",
+      "severity": "low",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-404",
+      "languages": [
+        "kotlin"
+      ],
+      "pattern": "\\bGlobalScope\\.(?:launch|async)",
+      "description": "GlobalScope work is not cancelled with the screen/user session; payments may complete after logout or leak memory.",
+      "recommendation": "Use viewModelScope / lifecycleScope or an application-level scope you control.",
+      "fix": {
+        "kotlin": "viewModelScope.launch { repository.refreshBalance() }"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "QUAL-SYSTEM-EXIT",
+      "title": "System.exit() / killProcess used",
+      "severity": "low",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-382",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "System\\.exit\\s*\\(|Process\\.killProcess\\s*\\(",
+      "description": "Killing the process skips lifecycle callbacks, can corrupt pending writes (e.g. transaction state) and is a poor UX.",
+      "recommendation": "Finish activities (finishAffinity()) and let the system manage the process.",
+      "fix": {
+        "java": "finishAffinity();"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "QUAL-HANDLER-NO-LOOPER",
+      "title": "Handler created without explicit Looper",
+      "severity": "low",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-477",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "\\bnew\\s+Handler\\s*\\(\\s*\\)|(?<![\\w.])Handler\\s*\\(\\s*\\)",
+      "description": "The implicit-Looper Handler constructor is deprecated and can crash or run on the wrong thread.",
+      "recommendation": "Pass Looper.getMainLooper() (or use coroutines/Executors).",
+      "autofix": {
+        "find": "Handler\\s*\\(\\s*\\)",
+        "replace": "Handler(Looper.getMainLooper())"
+      },
+      "fix": {
+        "java": "Handler handler = new Handler(Looper.getMainLooper());"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "QUAL-SUPPRESSED-SECURITY-LINT",
+      "title": "Security lint warning suppressed",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-1164",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "@SuppressLint\\s*\\(\\s*(?:\\{[^}]*)?\"(?:TrustAllX509TrustManager|BadHostnameVerifier|SetJavaScriptEnabled|AddJavascriptInterface|AllowAllHostnameVerifier|SSLCertificateSocketFactoryGetInsecure|WorldReadableFiles|UnsafeDynamicallyLoadedCode|UnspecifiedRegisterReceiverFlag|HardwareIds|UnsafeIntentLaunch|UnsafeProtectedBroadcastReceiver)\"",
+      "description": "A security-relevant Android Lint check was explicitly silenced; the underlying issue is usually still present.",
+      "recommendation": "Remove the suppression and fix the reported issue.",
+      "fix": {
+        "any": "// remove @SuppressLint(...) and address the lint finding"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "QUAL-SECURITY-TODO",
+      "title": "Unfinished security-related TODO",
+      "severity": "low",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-546",
+      "languages": [
+        "java",
+        "kotlin",
+        "xml",
+        "gradle"
+      ],
+      "maxPerFile": 3,
+      "pattern": "(?:TODO|FIXME|HACK|XXX)\\b.*(?i:secur|auth|encrypt|decrypt|ssl|tls|cert|pinning|token|password|validat|bypass|disable|root|signature|verify)",
+      "description": "Comment indicates a security control is missing or temporarily disabled.",
+      "recommendation": "Resolve before release; track in your issue tracker.",
+      "fix": {
+        "any": "// implement the missing control, then remove the TODO"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "QUAL-STRICTMODE-PERMITALL",
+      "title": "StrictMode permitAll() allows network on main thread",
+      "severity": "medium",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-1050",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "pattern": "ThreadPolicy\\.Builder\\(\\)\\s*\\.permitAll\\(\\)",
+      "description": "Network I/O on the UI thread freezes checkout screens (ANR) and causes duplicate submissions when users tap again.",
+      "recommendation": "Remove permitAll and perform network calls on a background dispatcher.",
+      "fix": {
+        "kotlin": "viewModelScope.launch(Dispatchers.IO) { api.pay(request) }"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "QUAL-HARDCODED-IP",
+      "title": "Hard-coded IP address",
+      "severity": "low",
+      "category": "Quality",
+      "masvs": "MASVS-NETWORK-1",
+      "cwe": "CWE-547",
+      "languages": [
+        "java",
+        "kotlin",
+        "xml",
+        "properties",
+        "json"
+      ],
+      "confidence": "medium",
+      "pattern": "\"(?:(?:https?://)?(?!127\\.0\\.0\\.1|0\\.0\\.0\\.0|10\\.0\\.2\\.2|255\\.)(?:\\d{1,3}\\.){3}\\d{1,3})(?::\\d+)?(?:/[^\"]*)?\"",
+      "exclude": "(?i)version|\\bv\\d|build",
+      "description": "IP addresses bypass hostname-based certificate validation/pinning and break when infrastructure changes.",
+      "recommendation": "Use HTTPS hostnames configured per build type.",
+      "fix": {
+        "kotlin": "buildConfigField(\"String\", \"API_BASE_URL\", \"\\\"https://api.yourpay.com/\\\"\")"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "GRADLE-RELEASE-NOT-MINIFIED",
+      "title": "Release build is not obfuscated/minified (R8 off)",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-RESILIENCE-3",
+      "cwe": "CWE-656",
+      "languages": [
+        "gradle"
+      ],
+      "multiline": true,
+      "pattern": [
+        "(?:\\brelease|getByName\\(\\s*\"release\"\\s*\\))\\s*\\{[^}]*?(?:minifyEnabled\\s*(?:=\\s*)?false|isMinifyEnabled\\s*=\\s*false)",
+        "(?:\\brelease|getByName\\(\\s*\"release\"\\s*\\))\\s*\\{(?:(?!minifyEnabled|isMinifyEnabled)[^}])*\\}"
+      ],
+      "exclude": "storeFile|storePassword|keyAlias|keyPassword|signingConfig\\s*\\{",
+      "description": "Without R8 the release APK keeps original class/method names, making reverse engineering, tampering and hook-based fraud much easier.",
+      "recommendation": "Enable minifyEnabled/isMinifyEnabled and shrinkResources for release with proguard-android-optimize.txt plus keep rules for your SDKs.",
+      "fix": {
+        "gradle": "android {\n    buildTypes {\n        release {\n            isMinifyEnabled = true\n            isShrinkResources = true\n            proguardFiles(\n                getDefaultProguardFile(\"proguard-android-optimize.txt\"),\n                \"proguard-rules.pro\"\n            )\n        }\n    }\n}"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "GRADLE-RELEASE-DEBUGGABLE",
+      "title": "Release build type is debuggable",
+      "severity": "critical",
+      "category": "Security",
+      "masvs": "MASVS-RESILIENCE-4",
+      "cwe": "CWE-489",
+      "languages": [
+        "gradle"
+      ],
+      "multiline": true,
+      "pattern": "(?:\\brelease|getByName\\(\\s*\"release\"\\s*\\))\\s*\\{[^}]*?(?:debuggable\\s*(?:=\\s*)?true|isDebuggable\\s*=\\s*true)",
+      "description": "A debuggable release allows debugger attachment, memory dumping and run-as access to private data.",
+      "recommendation": "Remove debuggable/isDebuggable from the release build type.",
+      "fix": {
+        "gradle": "release {\n    isDebuggable = false\n}"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "GRADLE-TARGET-SDK",
+      "title": "targetSdk is outdated",
+      "severity": "medium",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-3",
+      "cwe": "CWE-1104",
+      "languages": [
+        "gradle"
+      ],
+      "pattern": "\\btargetSdk(?:Version)?\\s*(?:=\\s*|\\s+|\\()(?:[12]?\\d|3[0-3])\\b",
+      "description": "Old target API levels miss platform security behaviour changes, and Google Play blocks updates below the required level (35 as of 2025).",
+      "recommendation": "Target the latest API level required by Google Play (35+), then test behaviour changes.",
+      "autofix": {
+        "find": "\\b(?:[12]?\\d|3[0-3])\\b",
+        "replace": "35"
+      },
+      "fix": {
+        "gradle": "defaultConfig {\n    targetSdk = 35\n}"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "GRADLE-MIN-SDK",
+      "title": "minSdk allows unpatched Android versions",
+      "severity": "low",
+      "category": "Security",
+      "masvs": "MASVS-CODE-3",
+      "cwe": "CWE-1104",
+      "languages": [
+        "gradle"
+      ],
+      "pattern": "\\bminSdk(?:Version)?\\s*(?:=\\s*|\\s+|\\()(?:1?\\d|2[0-2])\\b",
+      "description": "Android < 6.0 lacks runtime permissions, modern Keystore algorithms and security patches.",
+      "recommendation": "Use minSdk 23 or higher (24+ recommended for payment apps).",
+      "fix": {
+        "gradle": "defaultConfig {\n    minSdk = 24\n}"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "GRADLE-DYNAMIC-VERSION",
+      "title": "Dynamic dependency version (+)",
+      "severity": "low",
+      "category": "Quality",
+      "masvs": "MASVS-CODE-3",
+      "cwe": "CWE-1357",
+      "languages": [
+        "gradle"
+      ],
+      "pattern": "[\"\\'][\\w.-]+:[\\w.-]+:[^\"\\']*\\+[\"\\']",
+      "description": "'+' versions make builds non-reproducible and can silently pull a compromised or breaking release (supply-chain risk).",
+      "recommendation": "Pin exact versions (use a version catalog) and enable dependency verification.",
+      "fix": {
+        "gradle": "implementation(\"com.squareup.okhttp3:okhttp:4.12.0\")"
+      },
+      "scope": "line",
+      "confidence": "high"
+    },
+    {
+      "id": "GRADLE-VULNERABLE-LIB",
+      "title": "Known-vulnerable library version",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-CODE-3",
+      "cwe": "CWE-1395",
+      "languages": [
+        "gradle"
+      ],
+      "confidence": "medium",
+      "pattern": [
+        "com\\.squareup\\.okhttp3:okhttp:(?:[0-2]\\.|3\\.(?:[0-9]|1[01])\\.)",
+        "com\\.squareup\\.okhttp:okhttp:",
+        "com\\.google\\.code\\.gson:gson:2\\.[0-7]\\.",
+        "org\\.bouncycastle:bc\\w+-jdk1[45]on:1\\.(?:[0-5]\\d|6[0-9])\\b",
+        "com\\.fasterxml\\.jackson\\.core:jackson-databind:2\\.(?:[0-9]|1[0-2])\\.",
+        "commons-io:commons-io:(?:1\\.|2\\.[0-6]\\b)",
+        "androidx\\.security:security-crypto:1\\.0\\.0-(?:alpha|beta)"
+      ],
+      "description": "The dependency version has publicly known vulnerabilities (TLS/certificate handling, deserialisation, DoS).",
+      "recommendation": "Upgrade to a current release and run a dependency scanner (OWASP Dependency-Check) in CI.",
+      "fix": {
+        "gradle": "implementation(\"com.squareup.okhttp3:okhttp:4.12.0\")\nimplementation(\"com.google.code.gson:gson:2.11.0\")\nimplementation(\"org.bouncycastle:bcprov-jdk18on:1.78.1\")"
+      },
+      "scope": "line"
+    },
+    {
+      "id": "GRADLE-SIGNING-PASSWORD",
+      "title": "Signing key password hard-coded in build script",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-CODE-1",
+      "cwe": "CWE-798",
+      "languages": [
+        "gradle"
+      ],
+      "pattern": "\\b(?:storePassword|keyPassword)\\s*(?:=\\s*|\\s+)[\"\\'][^\"\\'$]+[\"\\']",
+      "description": "Anyone with repository access can sign malicious updates as your app if the keystore leaks too.",
+      "recommendation": "Read signing secrets from environment variables / CI secrets or a local, git-ignored keystore.properties; use Play App Signing.",
+      "fix": {
+        "gradle": "signingConfigs {\n    create(\"release\") {\n        storeFile = file(System.getenv(\"KEYSTORE_PATH\") ?: \"release.jks\")\n        storePassword = System.getenv(\"KEYSTORE_PASSWORD\")\n        keyAlias = System.getenv(\"KEY_ALIAS\")\n        keyPassword = System.getenv(\"KEY_PASSWORD\")\n    }\n}"
+      },
+      "scope": "line",
+      "confidence": "high"
+    }
+  ]
+}

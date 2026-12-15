@@ -1,0 +1,62 @@
+{
+  "comment": "Models the app can bundle. At startup WalletChecker measures RAM/VRAM and picks the best entry whose file is present in this folder. Tier 1 = best quality.",
+  "models": [
+    {
+      "id": "qwen3-coder-30b-a3b",
+      "name": "Qwen3-Coder 30B-A3B Instruct (Q4_K_M)",
+      "file": "Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf",
+      "url": "https://huggingface.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF/resolve/main/Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf",
+      "sizeGb": 18.6,
+      "tier": 1,
+      "minRamGb": 24,
+      "minVramGb": 8,
+      "layers": 48,
+      "moe": true,
+      "gbPerLayer": 0.37,
+      "context": 16384,
+      "note": "Mixture-of-experts: only 3B parameters active per token, so expert layers that do not fit in VRAM run fast on the CPU."
+    },
+    {
+      "id": "qwen2.5-coder-14b",
+      "name": "Qwen2.5-Coder 14B Instruct (Q4_K_M)",
+      "file": "Qwen2.5-Coder-14B-Instruct-Q4_K_M.gguf",
+      "url": "https://huggingface.co/bartowski/Qwen2.5-Coder-14B-Instruct-GGUF/resolve/main/Qwen2.5-Coder-14B-Instruct-Q4_K_M.gguf",
+      "sizeGb": 9.0,
+      "tier": 2,
+      "minRamGb": 16,
+      "minVramGb": 10,
+      "layers": 48,
+      "moe": false,
+      "context": 8192,
+      "note": "Dense 14B model, fastest choice when it fits fully on a 12 GB GPU."
+    },
+    {
+      "id": "qwen2.5-coder-7b",
+      "name": "Qwen2.5-Coder 7B Instruct (Q4_K_M)",
+      "file": "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf",
+      "url": "https://huggingface.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/main/Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf",
+      "sizeGb": 4.7,
+      "tier": 3,
+      "minRamGb": 12,
+      "minVramGb": 0,
+      "layers": 28,
+      "moe": false,
+      "context": 8192,
+      "note": "Fallback for 6-8 GB GPUs or strong CPUs."
+    },
+    {
+      "id": "qwen2.5-coder-3b",
+      "name": "Qwen2.5-Coder 3B Instruct (Q4_K_M)",
+      "file": "Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf",
+      "url": "https://huggingface.co/bartowski/Qwen2.5-Coder-3B-Instruct-GGUF/resolve/main/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf",
+      "sizeGb": 1.9,
+      "tier": 4,
+      "minRamGb": 8,
+      "minVramGb": 0,
+      "layers": 36,
+      "moe": false,
+      "context": 8192,
+      "note": "CPU-only fallback for laptops without a GPU."
+    }
+  ]
+}
