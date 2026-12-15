@@ -1,0 +1,10 @@
+singleton Theme 1.0 Theme.qml
+Card 1.0 Card.qml
+IconButton 1.0 IconButton.qml
+NavButton 1.0 NavButton.qml
+SeverityChip 1.0 SeverityChip.qml
+ScoreRing 1.0 ScoreRing.qml
+CodeView 1.0 CodeView.qml
+DiffView 1.0 DiffView.qml
+Badge 1.0 Badge.qml
+SectionTitle 1.0 SectionTitle.qml

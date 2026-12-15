@@ -1,0 +1,168 @@
+# WalletChecker
+
+Offline security and code-quality analyzer for **Android payment / wallet / banking apps**.
+Built with **Qt 5.9+ (Qt Quick Controls 2, Material dark theme)**, targeting **Windows 64-bit (MinGW-w64)**.
+
+- **Import** an Android Studio source folder, a `.zip` of the sources (also `.xapk` / `.apks`), or an
+  **`.apk` / `.aab`**. APKs are decompiled offline with the bundled jadx.
+- **Analyze** with a deterministic rule engine: 74 payment-focused rules plus structural
+  `AndroidManifest.xml` checks, mapped to **OWASP MASVS v2** and **CWE**.
+- **Review** findings grouped by severity (Critical, High, Medium, Low, Info) in an editor-style view:
+  syntax-highlighted source with the offending lines marked, an explanation, a one-click line fix
+  (shown as a diff), and a secure reference implementation.
+- **Local AI review.** A bundled code model (llama.cpp) confirms each finding (true or false positive),
+  explains the risk and rewrites the flagged code. The proposed change is shown as a diff that you can
+  copy, or apply to the file (a `.orig` backup is kept).
+- **Hardware check.** At start-up the app measures RAM and GPU memory, then picks the best bundled
+  model and its GPU offload settings automatically.
+- **Export** PDF, HTML or JSON reports.
+- **Fully offline at runtime.** Nothing leaves the machine.
+
+![Results](docs/screenshots/results.png)
+
+## How accuracy is achieved
+
+| Layer | Job | Why |
+|---|---|---|
+| Rule engine (`rules/rules.json`) | **Finds** issues | Deterministic and reproducible. Every rule has excludes and file/project gates to keep false positives low, and is regression-tested (`tests/`). |
+| Manifest analyzer (C++) | Exported components, backup, debuggable, SDK levels, permissions, deep links | Needs real XML parsing, not regex. |
+| Local LLM | **Verifies and fixes** one finding at a time | Each prompt contains the rule description and a verified secure reference fix, so the model does not have to "know" the fix by itself. |
+
+The model is used **without fine-tuning**: a good fix depends far more on the grounded prompt (the rule plus a
+verified reference fix) than on training. It never decides on its own what is a vulnerability. That is
+the rule engine's job.
+
+## Bundled models and automatic selection
+
+`models/models.json` lists the models the app can ship. At start-up `HardwareProbe` reads RAM
+(`GlobalMemoryStatusEx`) and GPU memory (`nvidia-smi`, falling back to DXGI for AMD and Intel). `ModelSelector`
+then picks the highest-tier model that is installed and fits, and computes the llama.cpp offload arguments:
+
+| PC | Model picked | Offload |
+|---|---|---|
+| 32 GB RAM, 12 GB NVIDIA (target PC) | **Qwen3-Coder 30B-A3B Instruct Q4_K_M** (18.6 GB, mixture-of-experts) | `-ngl 999 --n-cpu-moe 21`: attention plus 27 of 48 expert layers on the GPU, the rest in RAM |
+| 16 GB RAM, 8 GB GPU | Qwen2.5-Coder 7B Instruct Q4_K_M | entirely on the GPU |
+| 8 GB RAM, no GPU | Qwen2.5-Coder 3B Instruct Q4_K_M | CPU |
+
+The matching llama.cpp build is picked as well: `tools/llama-cuda` for NVIDIA, `tools/llama-vulkan` for
+AMD or Intel, `tools/llama-cpu` otherwise. Settings → *This PC* shows the detected hardware, the chosen
+model, the reason for the choice and the exact launch arguments. You can turn off automatic mode to pick
+a model by hand.
+
+## Build (Windows, 64-bit)
+
+> **Important: Qt 5.9 and 64-bit MinGW.** The official Qt 5.9 installers only include a **32-bit** MinGW
+> kit (`mingw53_32`). For a 64-bit build you have two options:
+> 1. Use a Qt 5.9 that you built yourself with MinGW-w64 (x86_64), or
+> 2. Use Qt **5.12 – 5.15** with the `mingw73_64` / `mingw81_64` kit.
+>
+> The code only uses Qt 5.9 APIs and ES5-only QML (`QtQuick 2.9`, `QtQuick.Controls 2.2`), so it builds
+> unchanged on 5.9 through 5.15. It was compiled and tested here with Qt 5.15 on Linux.
+
+Required Qt modules: `core gui qml quick quickcontrols2 network concurrent`, plus the QML modules
+`QtQuick.Dialogs`, `QtQuick.Controls` (1.x, used by the Dialogs fallback) and `QtQuick.Layouts`.
+
+```powershell
+# 1. One time, on a PC with internet: JRE + jadx + llama.cpp (CUDA/Vulkan/CPU) + models
+.\tools\fetch_tools.ps1                       # default models: 30B-A3B + 7B fallback (~23 GB)
+#    .\tools\fetch_tools.ps1 -Models all      # also 14B and 3B
+
+# 2. Build and assemble dist\WalletChecker\ (exe + Qt DLLs + tools + models)
+.\tools\deploy_windows.ps1 -QtDir C:\Qt\5.12.12\mingw73_64 -MinGWDir C:\Qt\Tools\mingw730_64
+
+# 3. Optional: installer (Inno Setup 6, split into several files because the models are large)
+.\tools\deploy_windows.ps1 -QtDir ... -MinGWDir ... -Installer
+```
+
+After step 2 the `dist\WalletChecker` folder runs on any 64-bit Windows PC with no internet connection.
+Developers can also open `WalletChecker.pro` in Qt Creator. The app looks for `tools/`, `models/` and
+`rules/` next to the exe and up to two folders above it, so running from a shadow build directory works.
+
+## Command line / CI
+
+```
+WalletChecker.exe --scan app-release.apk --pdf report.pdf --json report.json --fail-on high
+WalletChecker.exe --scan C:\src\MyWallet --ai-verify high --html report.html
+```
+
+`--fail-on <severity>` exits with code 2 when a finding at that severity or higher exists.
+`--ai-verify <severity>` asks the local model to confirm findings at that severity or higher and adds its
+review to the reports.
+
+## Rules
+
+`rules/rules.json` is loaded from next to the exe (falling back to the built-in copy), so rules can be
+added or tuned without rebuilding. Settings → *Reload rules* picks up changes. Each rule has:
+
+```jsonc
+{
+  "id": "CRYPTO-ECB-MODE", "title": "...", "severity": "high", "category": "Security",
+  "masvs": "MASVS-CRYPTO-1", "cwe": "CWE-327", "confidence": "high",
+  "scope": "line | file | project",
+  "languages": ["java", "kotlin"],
+  "pattern": "regex or [regex, ...]",        // PCRE (QRegularExpression); arrays are OR-ed
+  "multiline": false,                         // match across lines
+  "exclude": "regex",                         // skip if the line / matched text matches
+  "fileRequires": "regex", "fileExcludes": "regex",
+  "projectRequires": "regex", "projectAbsent": "regex",   // project scope: report when nothing matches
+  "pathInclude": "regex", "pathExclude": "regex", "maxPerFile": 0,
+  "autofix": { "find": "regex", "replace": "text with \\1" },  // one-line suggested change
+  "fix": { "java": "...", "kotlin": "...", "xml": "...", "gradle": "...", "any": "..." },
+  "description": "...", "recommendation": "..."
+}
+```
+
+Coverage: cryptography (ECB, static IV, hard-coded keys, weak algorithms, insecure random, PBKDF2
+iterations, short RSA keys); network (trust-all TrustManagers, hostname verifiers, cleartext, weak TLS,
+network-security-config, missing pinning); WebView (SSL proceed, JS bridges, file access, mixed content,
+debugging, intent URLs); storage (plain SharedPreferences, world-readable files, external storage, SQL
+injection, clipboard); logging of secrets; hard-coded secrets (generic, Stripe/AWS/Braintree/private
+keys, JWTs, `strings.xml`); IPC (mutable PendingIntents, intent redirection, receivers, dynamic code);
+FLAG_SECURE and keyboard caching on payment screens; biometrics without a CryptoObject; root, tamper and
+debugger detection; Gradle (release debuggable or not minified, SDK levels, signing secrets, vulnerable
+libraries); and payment-correctness quality rules (money stored in float/double, `new BigDecimal(double)`,
+`divide()` without rounding, `BigDecimal.equals`, locale-dependent amount formatting, empty catch blocks,
+`==` on strings, and more).
+
+Third-party library packages in decompiled APKs (androidx, OkHttp, Stripe SDK, …) are skipped through
+`settings.ignorePaths`, so findings stay focused on the app's own code.
+
+## Tests
+
+```
+python tests/run_tests.py path\to\WalletChecker.exe
+```
+
+- `tests/fixtures/vulnpay`: an intentionally vulnerable payment app. All 52 expected rules must fire,
+  and the known traps (commented-out code, a signing-config `release {}` block, a correctly masked CVV
+  field) must not.
+- `tests/fixtures/safepay`: a hardened payment app. No Critical, High or Medium finding is allowed.
+
+## Project layout
+
+```
+src/            C++ core: RuleEngine, ManifestAnalyzer, Scanner (parallel), ProjectImporter (zip/jadx),
+                ZipExtractor (miniz, zip-slip and zip-bomb safe), LlmClient (llama-server process + streaming),
+                HardwareProbe + ModelSelector, ReportExporter (PDF/HTML/JSON), AnalysisController (QML API)
+qml/            Material UI: HomePage, ResultsPage, FindingDetail (code view, diff, AI tab), SettingsPage
+rules/          rules.json
+models/         models.json (bundled model catalog) + *.gguf (not in git)
+tools/          fetch_tools.ps1, deploy_windows.ps1 (+ downloaded jre/jadx/llama-* , not in git)
+installer/      Inno Setup script
+tests/          rule regression tests and fixtures
+third_party/    miniz (MIT)
+```
+
+## Limitations
+
+- This is static analysis. It cannot prove that no vulnerabilities exist. Server-side issues, runtime
+  behaviour and obfuscated native code are out of scope, and medium/low-confidence findings deserve a
+  manual look.
+- Decompiled code (from APKs) is approximate. Use the AI review to discard false positives, and apply
+  fixes in the original source project.
+- The AI layer has been tested end to end with a mock llama.cpp server (streaming, verdict parsing, diff
+  and apply). Output quality with real models depends on the model you bundle.
+
+More screenshots: [home](docs/screenshots/home.png), [hardware check](docs/screenshots/hardware.png),
+[PDF report](docs/screenshots/pdf-report.png). `tests/mock_llama_server.py` is a stand-in for
+`llama-server` (copy it to `tools/llama/llama-server`) that lets you test the AI flow without a model.

@@ -1,0 +1,14 @@
+build*/
+*.user
+*.pro.user*
+.qmake.stash
+Makefile*
+*.o
+moc_*
+qrc_*
+/tools/jre/
+/tools/jadx/
+/tools/llama/
+/models/*.gguf
+/dist/
+*.orig

@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">VulnPay</string>
+    <string name="merchant_secret">a8f5f167f44f4964e6c998dee827110c</string>
+    <string name="enter_password">Enter password</string>
+</resources>
