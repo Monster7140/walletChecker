@@ -214,7 +214,7 @@ QString CodeUtils::highlightLine(const QString &line, const QString &language, b
     if (language == QLatin1String("xml") || language == QLatin1String("html"))
         return highlightXml(l, inBlockComment);
     if (language == QLatin1String("java") || language == QLatin1String("kotlin")
-        || language == QLatin1String("gradle") || language == QLatin1String("js"))
+        || language == QLatin1String("gradle") || language == QLatin1String("js") || language == QLatin1String("c"))
         return highlightCLike(l, inBlockComment);
     return span(l, kPlain);
 }

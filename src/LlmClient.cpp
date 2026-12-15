@@ -447,7 +447,7 @@ QString LlmClient::buildFindingPrompt(const QVariantMap &f, const QString &numbe
                "Finding: %1 - %2\n"
                "Severity: %3 | Category: %4 | %5 | %6\n"
                "File: %7 (line %8)\n"
-               "Detector note: %9\n"
+               "Detector note: %9\n%14"
                "Reference fix guidance: %10\n%13\n"
                "Code (the flagged line is marked with >>):\n```%11\n%12\n```\n\n"
                "Answer in exactly this format:\n"
@@ -464,5 +464,7 @@ QString LlmClient::buildFindingPrompt(const QVariantMap &f, const QString &numbe
         .arg(f.value(QStringLiteral("description")).toString(), f.value(QStringLiteral("recommendation")).toString(),
              lang, numberedContext,
              f.value(QStringLiteral("fixCode")).toString().isEmpty() ? QString()
-                 : QStringLiteral("Verified secure reference implementation (adapt it to the shown code):\n```%1\n%2\n```\n").arg(lang, f.value(QStringLiteral("fixCode")).toString()));
+                 : QStringLiteral("Verified secure reference implementation (adapt it to the shown code):\n```%1\n%2\n```\n").arg(lang, f.value(QStringLiteral("fixCode")).toString()),
+             f.value(QStringLiteral("trace")).toString().isEmpty() ? QString()
+                 : QStringLiteral("Data flow found by the analyzer: %1\n").arg(f.value(QStringLiteral("trace")).toString()));
 }

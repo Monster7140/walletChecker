@@ -1,5 +1,6 @@
 #include "ManifestAnalyzer.h"
 
+#include <QSet>
 #include <QFile>
 #include <QMap>
 #include <QRegularExpression>
@@ -22,6 +23,7 @@ struct Component {
     bool hasMain = false;
     bool hasLauncher = false;
     bool browsable = false;
+    QStringList actions;
     QStringList schemes;
     int line = 0;
 };
@@ -219,8 +221,10 @@ FindingList ManifestAnalyzer::analyze(const QString &absPath, const QString &rel
                 Component &c = stack.last();
                 if (tag == QLatin1String("intent-filter")) {
                     c.hasIntentFilter = true;
-                } else if (tag == QLatin1String("action") && attr(a, "name") == QLatin1String("android.intent.action.MAIN")) {
-                    c.hasMain = true;
+                } else if (tag == QLatin1String("action")) {
+                    c.actions << attr(a, "name");
+                    if (c.actions.last() == QLatin1String("android.intent.action.MAIN"))
+                        c.hasMain = true;
                 } else if (tag == QLatin1String("category")) {
                     const QString n = attr(a, "name");
                     if (n == QLatin1String("android.intent.category.LAUNCHER") || n == QLatin1String("android.intent.category.LEANBACK_LAUNCHER"))
@@ -330,6 +334,25 @@ FindingList ManifestAnalyzer::analyze(const QString &absPath, const QString &rel
 
         if (!(explicitExported || implicitExported) || isLauncher)
             continue;
+        // Receivers that only listen for protected system broadcasts (only the OS can send them)
+        // and services bound by the system through a BIND_* permission are not attack surface.
+        if (c.tag == QLatin1String("receiver") && !c.actions.isEmpty()) {
+            static const QSet<QString> systemOnly = QSet<QString>()
+                << QStringLiteral("android.intent.action.BOOT_COMPLETED") << QStringLiteral("android.intent.action.LOCKED_BOOT_COMPLETED")
+                << QStringLiteral("android.intent.action.MY_PACKAGE_REPLACED") << QStringLiteral("android.intent.action.PACKAGE_REPLACED")
+                << QStringLiteral("android.appwidget.action.APPWIDGET_UPDATE") << QStringLiteral("android.appwidget.action.APPWIDGET_ENABLED")
+                << QStringLiteral("android.appwidget.action.APPWIDGET_DISABLED") << QStringLiteral("android.appwidget.action.APPWIDGET_DELETED")
+                << QStringLiteral("android.appwidget.action.APPWIDGET_OPTIONS_CHANGED") << QStringLiteral("android.intent.action.TIMEZONE_CHANGED")
+                << QStringLiteral("android.intent.action.TIME_SET") << QStringLiteral("android.intent.action.LOCALE_CHANGED")
+                << QStringLiteral("android.intent.action.ACTION_POWER_CONNECTED") << QStringLiteral("android.intent.action.ACTION_POWER_DISCONNECTED")
+                << QStringLiteral("android.intent.action.DEVICE_STORAGE_LOW") << QStringLiteral("android.intent.action.USER_PRESENT")
+                << QStringLiteral("android.net.conn.CONNECTIVITY_CHANGE") << QStringLiteral("android.intent.action.QUICKBOOT_POWERON");
+            bool allSystem = true;
+            for (int k = 0; k < c.actions.size() && allSystem; ++k)
+                allSystem = systemOnly.contains(c.actions.at(k));
+            if (allSystem)
+                continue;
+        }
         const bool protectedByPerm = !c.permission.isEmpty()
                                      || (c.tag == QLatin1String("provider") && !c.readPermission.isEmpty() && !c.writePermission.isEmpty());
         if (protectedByPerm) {

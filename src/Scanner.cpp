@@ -76,6 +76,65 @@ ScanSummary Scanner::scan(const QString &root, const std::atomic<bool> *cancel, 
     QMutex progressMutex;
     const RuleEngine &engine = m_engine;
 
+    // 2a. Cross-file data flow: summarise which tainted values each file passes to methods
+    //     declared in other files, then feed them in as parameter taints (two rounds = two hops).
+    ExternalTaints external;
+    if (engine.hasFlowRules()) {
+        QStringList codeFiles;
+        for (int i = 0; i < files.size(); ++i) {
+            const QString lang = RuleEngine::languageForPath(files.at(i));
+            if (lang == QLatin1String("java") || lang == QLatin1String("kotlin"))
+                codeFiles << files.at(i);
+        }
+        for (int round = 0; round < 2 && !codeFiles.isEmpty(); ++round) {
+            const ExternalTaints current = external;
+            std::function<FlowSummary(const QString &)> summarize = [&](const QString &abs) -> FlowSummary {
+                if (cancel && cancel->load())
+                    return FlowSummary();
+                const QString content = readText(abs, maxBytes);
+                if (content.isEmpty())
+                    return FlowSummary();
+                return engine.summarizeFlow(rootDir.relativeFilePath(abs), content, &current);
+            };
+            const QList<FlowSummary> sums = QtConcurrent::blockingMapped<QList<FlowSummary> >(codeFiles, summarize);
+            if (cancel && cancel->load())
+                return summary;
+            QHash<QString, int> declCount;
+            for (int i = 0; i < sums.size(); ++i) {
+                for (int j = 0; j < sums.at(i).declared.size(); ++j)
+                    ++declCount[sums.at(i).declared.at(j)];
+            }
+            ExternalTaints next;
+            for (int i = 0; i < sums.size(); ++i) {
+                for (ExternalTaints::const_iterator it = sums.at(i).outgoing.constBegin();
+                     it != sums.at(i).outgoing.constEnd(); ++it) {
+                    // only bind when exactly one project file declares the method: avoids
+                    // attaching taint to unrelated methods that share a common name
+                    if (declCount.value(it.key()) != 1)
+                        continue;
+                    QVector<ParamTaint> &dst = next[it.key()];
+                    for (int k = 0; k < it->size(); ++k) {
+                        const ParamTaint &pt = it->at(k);
+                        bool merged = false;
+                        for (int d = 0; d < dst.size(); ++d) {
+                            if (dst[d].arg != pt.arg)
+                                continue;
+                            for (QMap<int, QString>::const_iterator ti = pt.trace.constBegin(); ti != pt.trace.constEnd(); ++ti) {
+                                if (!dst[d].trace.contains(ti.key()))
+                                    dst[d].trace.insert(ti.key(), ti.value());
+                            }
+                            dst[d].kinds |= pt.kinds;
+                            merged = true;
+                        }
+                        if (!merged)
+                            dst.append(pt);
+                    }
+                }
+            }
+            external = next;
+        }
+    }
+
     std::function<FileScanResult(const QString &)> work =
         [&](const QString &abs) -> FileScanResult {
         FileScanResult r;
@@ -87,7 +146,7 @@ ScanSummary Scanner::scan(const QString &root, const std::atomic<bool> *cancel, 
             ++skipped;
         } else {
             lines += content.count(QLatin1Char('\n')) + 1;
-            r = engine.scanFile(abs, rootDir.relativeFilePath(abs), content);
+            r = engine.scanFile(abs, rootDir.relativeFilePath(abs), content, &external);
         }
         const int d = ++done;
         if (progress && (d % 25 == 0 || d == total)) {
@@ -120,6 +179,20 @@ ScanSummary Scanner::scan(const QString &root, const std::atomic<bool> *cancel, 
         ManifestAnalyzer::Info info;
         FileScanResult r;
         r.findings = analyzer.analyze(manifests.at(i), rel, &info);
+        if (manifests.at(i) != primaryManifest) {
+            // Library-module and flavor-overlay manifests are merged into the app manifest: an
+            // attribute that is merely absent there is decided by the primary manifest, so only
+            // explicit settings are reported for them.
+            FindingList kept;
+            for (int k = 0; k < r.findings.size(); ++k) {
+                const Finding &f = r.findings.at(k);
+                if (f.ruleId == QLatin1String("MAN-NO-NSC")
+                    || (f.ruleId == QLatin1String("MAN-ALLOW-BACKUP") && f.title.contains(QLatin1String("not set"))))
+                    continue;
+                kept.append(f);
+            }
+            r.findings = kept;
+        }
         if (manifests.at(i) == primaryManifest) {
             summary.manifest = info;
             summary.manifestRelPath = rel;

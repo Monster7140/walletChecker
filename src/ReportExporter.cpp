@@ -124,6 +124,8 @@ QString ReportExporter::buildHtml(const ReportMeta &meta, const FindingList &fin
         h += QStringLiteral("<p><b>Location:</b> %1, line %2</p>").arg(esc(f.relPath)).arg(f.line);
         if (!f.snippet.isEmpty())
             h += codeBlock(f.snippet, QStringLiteral("#FFEBEE"), QStringLiteral("Affected code"));
+        if (!f.trace.isEmpty())
+            h += QStringLiteral("<p><b>Data flow:</b> %1</p>").arg(esc(f.trace));
         h += QStringLiteral("<p><b>Why it matters:</b> %1</p>").arg(esc(f.description));
         h += QStringLiteral("<p><b>Recommendation:</b> %1</p>").arg(esc(f.recommendation));
         if (!f.fixedLine.isEmpty())

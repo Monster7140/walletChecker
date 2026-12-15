@@ -1,5 +1,5 @@
 {
-  "version": "2026.12.1",
+  "version": "2026.12.2",
   "name": "WalletChecker payment-app rules",
   "description": "Deterministic rules for Android payment/fintech apps. Mapped to OWASP MASVS v2 and CWE. Regex syntax: PCRE (QRegularExpression). Arrays of patterns are OR-ed.",
   "settings": {
@@ -10,8 +10,80 @@
       "(^|/)resources/(META-INF|kotlin|okhttp3|org|com)/",
       "(^|/)res/values-[a-z]{2,3}(-r[A-Z]{2}|-b\\+[\\w+]+)?/",
       "(^|/)res/values[^/]*/public\\.xml$",
-      "\\.min\\.js$"
-    ]
+      "\\.min\\.js$",
+      "(^|/)(?:third_party|thirdparty|third-party|vendor|external|deps)/",
+      "(^|/)(?:build-logic|buildSrc)/"
+    ],
+    "flow": {
+      "kinds": {
+        "untrusted": {
+          "sources": [
+            "\\bgetIntent\\s*\\(\\s*\\)\\s*\\.\\s*(?:get(?:String|CharSequence)?(?:Array(?:List)?)?Extras?|getData|getDataString|getBundleExtra)\\b",
+            "(?<![\\w.])intent\\s*\\??\\.\\s*(?:get(?:String|CharSequence)(?:Array(?:List)?)?Extra|getExtras|extras|getData|data|getDataString|dataString)\\b",
+            "\\.getQueryParameter(?:s)?\\s*\\(",
+            "\\.(?:getLastPathSegment|getPathSegments|getEncodedPath|getPath|getFragment|getHost)\\s*\\(\\s*\\)",
+            "\\buri\\s*\\??\\.\\s*(?:lastPathSegment|pathSegments|encodedPath|path|fragment)\\b",
+            "\\bgetExtras\\s*\\(\\s*\\)\\s*\\.\\s*get\\w*\\s*\\(",
+            "\\bparcel\\s*\\.\\s*read(?:String|Serializable|Value|Bundle|Parcelable)\\s*\\(",
+            "\\b(?:in|ois|input|objectInput|objectInputStream)\\s*\\.\\s*read(?:UTF|Object|Line)\\s*\\(",
+            "\\b\\w*[sS]ocket\\w*\\s*\\.\\s*getInputStream\\s*\\(",
+            "\\bIntentCompat\\.get\\w*Extra\\s*\\(\\s*(?:getIntent\\(\\)|intent)"
+          ],
+          "sanitizers": "URLEncoder\\.encode|Uri\\.encode|Html\\.escapeHtml|TextUtils\\.htmlEncode|DatabaseUtils\\.sqlEscapeString|Pattern\\.quote|Integer\\.(?:parseInt|valueOf)|Long\\.(?:parseLong|valueOf)|\\.toInt(?:OrNull)?\\(|\\.toLong(?:OrNull)?\\(|\\bget(?:Boolean|Int|Long|Float|Double|Short|Byte|Char)(?:Array)?Extra\\b|\\.equals(?:IgnoreCase)?\\(|\\.length\\(\\)|\\.isEmpty\\(|\\.isNullOrEmpty\\(|\\.isNullOrBlank\\(|\\.isBlank\\(|\\.size\\(\\)|\\bcontains\\(|\\bstartsWith\\(|\\bendsWith\\(|\\bmatches\\(|getCanonicalPath|\\bhasExtra\\(|\\binstanceof\\b|\\bgetAction\\s*\\(|\\.action\\b|\\bgetName\\s*\\(\\s*\\)|File\\([^)]*\\)\\.name\\b|\\.get(?:Int|Long|Boolean|Float|Double|Short|Byte|Char)(?:Array)?\\s*\\(|\\.getInt(?:OrNull)?\\b",
+          "receiverPropagation": true
+        },
+        "intent": {
+          "sources": "\\bgetParcelableExtra\\s*(?:<\\s*Intent\\s*>)?\\s*\\(|\\bIntent\\.parseUri\\s*\\(|\\bgetParcelable\\s*<\\s*Intent\\s*>|\\bgetParcelable(?:Extra)?\\s*\\([^)]*Intent::class|\\bIntentCompat\\.getParcelableExtra\\s*\\(",
+          "receiverPropagation": false
+        },
+        "sensitive": {
+          "sources": [
+            "\\bget(?:String|CharSequence)?Extra\\s*\\(\\s*\\\"[^\\\"]*(?i:pass(?:word|wd|code)|(?<![a-z])pass(?![a-z])|\\bpin\\b|pin_?code|otp|cvv|cvc|card_?(?:num|no)|secret|ssn|iban|mnemonic|seed_?phrase|private_?key|(?:access|auth|refresh|session|bearer|id|api)_?token)[^\\\"]*\\\"",
+            "\\.getString\\s*\\(\\s*\\\"[^\\\"]*(?i:pass(?:word|wd|code)|(?<![a-z])pass(?![a-z])|\\bpin\\b|pin_?code|otp|cvv|cvc|card_?(?:num|no)|secret|ssn|iban|mnemonic|seed_?phrase|private_?key|(?:access|auth|refresh|session|bearer|id|api)_?token)[^\\\"]*\\\"",
+            "\\b\\w*(?i:pass(?!ed|enger|age|ing)|(?<![a-z])pin(?![a-z])|pin_?code|otp|cvv|cvc|card_?num)\\w*\\s*\\??\\.\\s*(?:getText\\s*\\(\\s*\\)|text)\\b",
+            "^\\s*\\\"[^\\\"]*(?i:pass(?:word|wd|code)|(?<![a-z])pass(?![a-z])|\\bpin\\b|pin_?code|otp|cvv|cvc|card_?(?:num|no)|secret|ssn|iban|mnemonic|seed_?phrase|private_?key|(?:access|auth|refresh|session|bearer|id|api)_?token)[^\\\"]*\\\"\\s*,",
+            "\\bget(?:LoginData|Credentials?|Password|Passcode|Pin|PinCode|AuthToken|AccessToken|RefreshToken|SessionToken|Secret\\w*|Cvv|CardNumber|Mnemonic|PrivateKey)\\s*\\("
+          ],
+          "sanitizers": "\\b(?:Secret|Encrypted|Secure|Masked)[A-Z]\\w*\\s*\\(|(?i:(?:hash|sha\\d|md5|digest|encrypt|cipher|mask|redact|obfuscat)\\w*\\s*\\()|\\.doFinal\\s*\\(|\\.length\\b|\\.size\\b|\\.isEmpty|\\.isBlank|\\.isNullOrEmpty|\\.equals\\s*\\(|\\.matches\\s*\\(|\\bisValid\\w*\\s*\\(",
+          "receiverPropagation": true,
+          "nameBased": true
+        },
+        "userinput": {
+          "sources": "\\b(?:getText\\s*\\(\\s*\\)|\\.text)\\s*\\.\\s*toString\\s*\\(\\s*\\)",
+          "sanitizers": "URLEncoder\\.encode|Uri\\.encode|Html\\.escapeHtml|TextUtils\\.htmlEncode|DatabaseUtils\\.sqlEscapeString|Pattern\\.quote|Integer\\.(?:parseInt|valueOf)|Long\\.(?:parseLong|valueOf)|\\.toInt(?:OrNull)?\\(|\\.toLong(?:OrNull)?\\(|\\bget(?:Boolean|Int|Long|Float|Double|Short|Byte|Char)(?:Array)?Extra\\b|\\.equals(?:IgnoreCase)?\\(|\\.length\\(\\)|\\.isEmpty\\(|\\.isNullOrEmpty\\(|\\.isNullOrBlank\\(|\\.isBlank\\(|\\.size\\(\\)|\\bcontains\\(|\\bstartsWith\\(|\\bendsWith\\(|\\bmatches\\(|getCanonicalPath|\\bhasExtra\\(|\\binstanceof\\b|\\bgetAction\\s*\\(|\\.action\\b|\\bgetName\\s*\\(\\s*\\)|File\\([^)]*\\)\\.name\\b|\\.get(?:Int|Long|Boolean|Float|Double|Short|Byte|Char)(?:Array)?\\s*\\(|\\.getInt(?:OrNull)?\\b",
+          "receiverPropagation": true
+        }
+      },
+      "paramSources": [
+        {
+          "signature": "\\bonReceive\\s*\\(",
+          "paramType": "^Intent$",
+          "kind": "untrusted"
+        },
+        {
+          "signature": "\\b(?:onNewIntent|onStartCommand|onBind|onRebind|onHandleIntent|onActivityResult|handleIntent|handleDeepLink|processIntent)\\s*\\(",
+          "paramType": "^Intent$",
+          "kind": "untrusted"
+        },
+        {
+          "signature": "\\b(?:query|update|delete|insert|openFile|openAssetFile|openTypedAssetFile|call|bulkInsert)\\s*\\(",
+          "paramType": "^(?:Uri|String|ContentValues|Bundle|String\\s*\\[\\s*\\]|Array<(?:out\\s+)?String>)$",
+          "fileRequires": "extends\\s+ContentProvider\\b|:\\s*ContentProvider\\s*\\(",
+          "kind": "untrusted"
+        },
+        {
+          "signature": "@JavascriptInterface",
+          "paramType": "^String$",
+          "kind": "untrusted"
+        },
+        {
+          "signature": "\\bpublic\\s+[\\w<>\\[\\]]+\\s+(?!on[A-Z])\\w+\\s*\\(",
+          "paramType": "^String$",
+          "fileRequires": "\\.Stub\\s*\\(\\s*\\)\\s*\\{|extends\\s+[\\w.]+\\.Stub\\b",
+          "kind": "untrusted"
+        }
+      ]
+    }
   },
   "rules": [
     {
@@ -128,7 +200,9 @@
         }
       ],
       "scope": "line",
-      "confidence": "high"
+      "confidence": "high",
+      "contextExcludes": "(?i)signatures|signingInfo|GET_SIGNATURES|signingCertificate|certificate|fingerprint|etag|cacheKey|checksum",
+      "contextLines": 4
     },
     {
       "id": "CRYPTO-STATIC-IV",
@@ -158,7 +232,15 @@
         }
       ],
       "scope": "line",
-      "confidence": "high"
+      "confidence": "high",
+      "flow": {
+        "constant": true,
+        "sink": "\\b(?:IvParameterSpec|GCMParameterSpec)\\s*\\(",
+        "args": [
+          0,
+          1
+        ]
+      }
     },
     {
       "id": "CRYPTO-HARDCODED-KEY",
@@ -192,7 +274,14 @@
         }
       ],
       "scope": "line",
-      "confidence": "high"
+      "confidence": "high",
+      "flow": {
+        "constant": true,
+        "sink": "\\b(?:SecretKeySpec|PBEKeySpec|DESKeySpec|DESedeKeySpec)\\s*\\(",
+        "args": [
+          0
+        ]
+      }
     },
     {
       "id": "CRYPTO-INSECURE-RANDOM",
@@ -207,7 +296,7 @@
       ],
       "confidence": "medium",
       "pattern": "new\\s+Random\\s*\\(|Math\\.random\\s*\\(|\\bRandom\\s*\\(\\s*\\d*\\s*\\)\\.next|kotlin\\.random\\.Random|\\bRandom\\.next(?:Int|Long|Bytes)\\(|ThreadLocalRandom\\.current\\(\\)",
-      "exclude": "SecureRandom",
+      "exclude": "SecureRandom|^\\s*import\\b|(?i:colou?r|anim|delay|jitter|backoff|shuffle|sample|position|index|offset|alpha|uuid|retry|nextGaussian|chart|avatar|placeholder|preview|mock|fake|dummy)",
       "fileRequires": "(?i)(otp|nonce|token|salt|\\biv\\b|session|password|pin|key|transaction|txn|order_?id|reference)",
       "description": "java.util.Random / Math.random / kotlin.random are predictable. Values used for OTPs, nonces, IVs, transaction references or tokens can be guessed.",
       "recommendation": "Use java.security.SecureRandom for any security-relevant value (or UUID.randomUUID(), which is backed by SecureRandom).",
@@ -219,7 +308,9 @@
         "java": "SecureRandom rng = new SecureRandom();\nbyte[] nonce = new byte[16];\nrng.nextBytes(nonce);\nString otp = String.format(Locale.US, \"%06d\", rng.nextInt(1_000_000));",
         "kotlin": "val rng = SecureRandom()\nval nonce = ByteArray(16).also { rng.nextBytes(it) }\nval otp = \"%06d\".format(Locale.US, rng.nextInt(1_000_000))"
       },
-      "scope": "line"
+      "scope": "line",
+      "contextRequires": "(?i)(otp|nonce|token|salt|\\biv\\b|session|password|\\bpin\\b|secret|key\\b|keys\\b|transaction|txn|order_?id|reference|challenge|code)",
+      "contextLines": 3
     },
     {
       "id": "CRYPTO-LOW-PBKDF2-ITER",
@@ -373,9 +464,12 @@
         "gradle"
       ],
       "confidence": "medium",
-      "pattern": "[\"\\'>=]\\s*http://(?!localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0|schemas\\.android\\.com|schemas\\.microsoft\\.com|www\\.w3\\.org|ns\\.adobe\\.com|xmlpull\\.org|www\\.apache\\.org|apache\\.org|java\\.sun\\.com|xml\\.org|purl\\.org|example\\.(?:com|org))[A-Za-z0-9]",
-      "exclude": "xmlns[:=]|<!DOCTYPE|license|License|LICENSE",
-      "pathExclude": "(^|/)res/values[^/]*/strings\\.xml$|(^|/)LICENSE",
+      "pattern": [
+        "[\"\\'>=]\\s*http://(?!localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0|schemas\\.android\\.com|play\\.google\\.com|market\\.android\\.com|schemas\\.microsoft\\.com|www\\.w3\\.org|ns\\.adobe\\.com|xmlpull\\.org|www\\.apache\\.org|apache\\.org|java\\.sun\\.com|xml\\.org|purl\\.org|example\\.(?:com|org)(?:[/:\\\"'<]|$))[A-Za-z0-9]",
+        "=\\s*\\\"http://\\\"\\s*[;,)]|\\\"http://\\\"\\s*\\+\\s*\\w"
+      ],
+      "exclude": "xmlns[:=]|<!DOCTYPE|license|License|LICENSE|xsi:|schemaLocation|\\.dtd\\b|\\.xsd\\b|<!ENTITY|SYSTEM\\s+\\\"|DOCTYPE",
+      "pathExclude": "(^|/)res/values[^/]*/strings\\.xml$|(^|/)LICENSE|(?:^|/)(?:config|buildSrc|\\.github|gradle)/|(?i:checkstyle|pmd|lint|detekt|findbugs|spotbugs|ruleset)[^/]*\\.xml$",
       "description": "Requests to http:// URLs travel unencrypted. Payment data, session tokens and API responses can be read and modified by network attackers (also blocked by default on API 28+, causing runtime failures).",
       "recommendation": "Use https:// for every endpoint and enforce it with a network security config (cleartextTrafficPermitted=\"false\").",
       "autofix": {
@@ -389,7 +483,7 @@
     },
     {
       "id": "NET-NSC-CLEARTEXT",
-      "title": "Network security config permits cleartext",
+      "title": "Network security config permits cleartext for all hosts",
       "severity": "high",
       "category": "Security",
       "masvs": "MASVS-NETWORK-1",
@@ -398,7 +492,7 @@
         "xml"
       ],
       "pathInclude": "(^|/)res/xml/[^/]+\\.xml$",
-      "pattern": "cleartextTrafficPermitted\\s*=\\s*\"true\"",
+      "pattern": "<base-config[^>]*cleartextTrafficPermitted\\s*=\\s*\\\"true\\\"",
       "description": "cleartextTrafficPermitted=\"true\" allows unencrypted HTTP for the configured domains (or all domains in base-config).",
       "recommendation": "Set cleartextTrafficPermitted=\"false\"; if a local test server needs HTTP, put it inside <debug-overrides>.",
       "autofix": {
@@ -649,7 +743,7 @@
     },
     {
       "id": "WEB-LOADURL-INTENT",
-      "title": "WebView loads a URL taken from an Intent",
+      "title": "WebView loads a URL or HTML controlled by another app",
       "severity": "high",
       "category": "Security",
       "masvs": "MASVS-PLATFORM-2",
@@ -665,7 +759,18 @@
       "fix": {
         "kotlin": "val target = intent.data ?: return\nval allowed = target.scheme == \"https\" && target.host in setOf(\"pay.yourpay.com\", \"3ds.yourpay.com\")\nif (allowed) webView.loadUrl(target.toString()) else finish()"
       },
-      "scope": "line"
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "untrusted",
+          "userinput"
+        ],
+        "sink": "\\.(?:loadUrl|loadDataWithBaseURL|loadData|postUrl|evaluateJavascript)\\s*\\(",
+        "args": [
+          0,
+          1
+        ]
+      }
     },
     {
       "id": "WEB-SAVE-PASSWORD",
@@ -702,7 +807,10 @@
         "java",
         "kotlin"
       ],
-      "pattern": "MODE_WORLD_(?:READABLE|WRITEABLE)",
+      "pattern": [
+        "MODE_WORLD_(?:READABLE|WRITEABLE)",
+        "\\.set(?:Readable|Writable|Executable)\\s*\\(\\s*true\\s*,\\s*false\\s*\\)"
+      ],
       "description": "Files or preferences created with world-readable/writeable modes can be read or replaced by any app (throws SecurityException on API 24+).",
       "recommendation": "Use Context.MODE_PRIVATE and share files only through a FileProvider.",
       "autofix": {
@@ -742,7 +850,16 @@
           "lang": "java"
         }
       ],
-      "scope": "line"
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "sensitive"
+        ],
+        "sink": "\\.put(?:String|StringSet)\\s*\\(",
+        "args": [
+          1
+        ]
+      }
     },
     {
       "id": "STORE-EXTERNAL",
@@ -793,7 +910,19 @@
         }
       ],
       "scope": "line",
-      "confidence": "high"
+      "confidence": "high",
+      "flow": {
+        "kinds": [
+          "untrusted",
+          "userinput"
+        ],
+        "sink": "\\b(?:rawQuery|execSQL|rawQueryWithFactory|compileStatement|SimpleSQLiteQuery)\\s*\\(",
+        "args": [
+          0
+        ]
+      },
+      "exclude": "(?i:\\\"\\s*(?:CREATE|DROP|ALTER)\\s+(?:TABLE|INDEX|VIEW|TRIGGER|UNIQUE|TEMP))|\\.(?:rawQuery|execSQL)\\s*\\(\\s*(?:(?:\\\"[^\\\"]*\\\"|[A-Z_][A-Z0-9_]*(?:\\.[A-Z_][A-Z0-9_]*)*)\\s*\\+\\s*)+(?:\\\"[^\\\"]*\\\"|[A-Z_][A-Z0-9_]*(?:\\.[A-Z_][A-Z0-9_]*)*)\\s*[,)]",
+      "pathExclude": "(?i)(?:^|/)[^/]*migrations?[^/]*(?:/|\\.(?:java|kt)$)"
     },
     {
       "id": "STORE-CLIPBOARD",
@@ -813,7 +942,16 @@
       "fix": {
         "kotlin": "val clip = ClipData.newPlainText(\"account\", maskedValue)\nif (Build.VERSION.SDK_INT >= 33) {\n    clip.description.extras = PersistableBundle().apply {\n        putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)\n    }\n}\nclipboard.setPrimaryClip(clip)"
       },
-      "scope": "line"
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "sensitive"
+        ],
+        "sink": "\\bClipData\\.new(?:PlainText|HtmlText)\\s*\\(",
+        "args": [
+          1
+        ]
+      }
     },
     {
       "id": "LOG-SENSITIVE",
@@ -826,7 +964,7 @@
         "java",
         "kotlin"
       ],
-      "pattern": "\\b(?:Log\\.(?:v|d|i|w|e|wtf)|Timber\\.(?:v|d|i|w|e|wtf)|System\\.(?:out|err)\\.print(?:ln|f)?|println)\\s*\\([^;]*(?i:password|passwd|passcode|\\bpin\\b|pinCode|cvv|cvc|card_?num|cardNo|\\bpan\\b|otp|token|secret|ssn|account_?(?:no|num)|iban|private_?key)",
+      "pattern": "\\b(?:Log\\.(?:v|d|i|w|e|wtf)|Timber\\.(?:v|d|i|w|e|wtf)|System\\.(?:out|err)\\.print(?:ln|f)?|println)\\s*\\([^;]*(?i:password|passwd|passcode|\\bpin\\b|pinCode|cvv|cvc|card_?num|cardNo|\\bpan\\b|(?-i:(?<![A-Za-z])(?:[oO]tp|OTP)(?![a-z]))|secret|ssn|account_?(?:no|num)|iban|private_?key|mnemonic|(?:access|auth|refresh|session|bearer|id|jwt|api|fcm)_?token|\\btoken\\b(?!\\s*\\??\\.))",
       "exclude": "\"[^\"]*(?i:password|passwd|passcode|\\bpin\\b|pinCode|cvv|cvc|card_?num|cardNo|\\bpan\\b|otp|token|secret|ssn|account_?(?:no|num)|iban|private_?key)[^\"]*(?:invalid|failed|error|missing|expired|required|mismatch|incorrect)",
       "description": "Logcat is readable via ADB, bug-report tools and (on old devices) other apps. Logging PINs, card data or tokens leaks them permanently.",
       "recommendation": "Never log secrets. Strip debug logs in release (R8 -assumenosideeffects) and log only masked identifiers.",
@@ -845,7 +983,15 @@
         }
       ],
       "scope": "line",
-      "confidence": "high"
+      "confidence": "high",
+      "flow": {
+        "kinds": [
+          "sensitive"
+        ],
+        "sink": "\\b(?:Log\\.(?:v|d|i|w|e|wtf)|Timber\\.(?:v|d|i|w|e|wtf)|System\\.(?:out|err)\\.print(?:ln|f)?|println|printStackTrace)\\s*\\("
+      },
+      "stripStrings": true,
+      "rawPattern": "\\b(?:Log\\.(?:v|d|i|w|e|wtf)|Timber\\.(?:v|d|i|w|e|wtf)|System\\.(?:out|err)\\.print(?:ln|f)?|println)\\s*\\([^;]*\\\"[^\\\"]*(?i:password|passcode|\\bpin\\b|cvv|cvc|credit ?card|card ?(?:number|no)|\\botp\\b|secret|ssn|iban|private ?key|mnemonic|seed phrase|access ?token|auth ?token)[^\\\"]*\\\"\\s*\\+\\s*[\\w(]"
     },
     {
       "id": "LOG-DEBUG-CALLS",
@@ -909,8 +1055,11 @@
         "js"
       ],
       "confidence": "medium",
-      "pattern": "(?i)\\b(?:api_?key|api_?secret|client_?secret|secret_?key|private_?key|access_?token|auth_?token|merchant_?(?:key|secret|salt)|salt|password|passwd|encryption_?key|signing_?key|hmac_?key)\\w*\\s*(?:[:=]|=>)\\s*(?:@\\w+\\s+)?\"[^\"\\s$]{8,}\"",
-      "exclude": "(?i)\"(?:[a-z]+(?:_[a-z]+)+|[a-z]+(?:\\.[a-z]+)+|your[_-]|xxx|placeholder|example|changeme|dummy|test|\\*+)|BuildConfig\\.|getString\\(|R\\.string|System\\.getenv|_KEY\\s*=\\s*\"[A-Z_]+\"",
+      "pattern": [
+        "(?i)\\b(?:api_?key|api_?secret|client_?secret|secret_?key|private_?key|access_?token|auth_?token|merchant_?(?:key|secret|salt)|salt|password|passwd|encryption_?key|signing_?key|hmac_?key)\\w*\\s*(?:[:=]|=>)\\s*(?:@\\w+\\s+)?\"[^\"\\s$]{8,}\"",
+        "<(?:\\w+:)?(?:Password|PasswordText|password|Passwd|passwd|Pwd|pwd|Pin|pin|ApiKey|apiKey|api_key|ClientSecret|client_secret|Secret|secret)\\b[^>]*>[^<\\s$%{]{6,}</"
+      ],
+      "exclude": "(?i)\"(?:[a-z]+(?:_[a-z]+)+|[a-z]+(?:\\.[a-z]+)+|your[_-]|xxx|placeholder|example|changeme|dummy|test|\\*+)|BuildConfig\\.|getString\\(|R\\.string|System\\.getenv|_KEY\\s*=\\s*\"[A-Z_]+\"|=\\s*\\\"[A-Za-z][a-z]*(?:[A-Z][a-z]*)*\\\"|=\\s*\\\"[a-z]+(?:[-_.][a-z]+)+\\\"",
       "description": "Secrets in source/APK are public: anyone can decompile the app and call your payment gateway or backend with them.",
       "recommendation": "Keep secrets on the server. The app should authenticate users and receive short-lived, scoped tokens; use Play Integrity / App Check to protect APIs. Rotate exposed keys now.",
       "fix": {
@@ -996,8 +1145,11 @@
       ],
       "pathInclude": "(^|/)res/values[^/]*/[^/]+\\.xml$",
       "confidence": "medium",
-      "pattern": "<string\\s+name=\"[^\"]*(?i:secret|password|passwd|private_key|client_key|merchant_key|api_secret|auth_token|salt)[^\"]*\"[^>]*>[^<\\s]{8,}</string>",
-      "exclude": "(?i)>(?:enter|your|please|password|confirm|forgot|show|hide|invalid)",
+      "pattern": [
+        "<string\\s+name=\"[^\"]*(?i:secret|password|passwd|private_key|client_key|merchant_key|api_secret|auth_token|salt)[^\"]*\"[^>]*>[^<\\s]{8,}</string>",
+        "<string\\s+name=\\\"[^\\\"]*(?i:key|token|secret|pass)[^\\\"]*\\\"[^>]*>(?=[^<]*\\d)(?=[^<]*[A-Za-z])[A-Za-z0-9_\\-+/=.]{16,}</string>"
+      ],
+      "exclude": "(?i)>(?:enter|your|please|password|confirm|forgot|show|hide|invalid)|>[^<]*[A-Za-z]{3,}[ !?.,]+[^<]*<|>[A-Za-z]+[!?.]<|>@string/|name=\\\"(?:google_api_key|google_crash_reporting_api_key|google_app_id|gcm_defaultSenderId|default_web_client_id|firebase_database_url|google_storage_bucket|project_id|com\\.google\\.firebase\\.crashlytics\\.mapping_file_id)\\\"",
       "description": "String resources are trivially extracted from the APK (aapt / jadx).",
       "recommendation": "Do not ship secrets in resources; move secret operations server-side.",
       "fix": {
@@ -1045,7 +1197,13 @@
       "fix": {
         "kotlin": "val forward = IntentCompat.getParcelableExtra(intent, \"next\", Intent::class.java) ?: return\nval cn = forward.resolveActivity(packageManager)\nif (cn != null && cn.packageName == packageName && cn.className in ALLOWED_TARGETS) {\n    forward.removeFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)\n    startActivity(forward)\n}"
       },
-      "scope": "line"
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "intent"
+        ],
+        "sink": "\\b(?:startActivity|startActivityForResult|startActivities|startService|startForegroundService|bindService|sendBroadcast|sendOrderedBroadcast|setResult|requireNonNullElseGet)\\s*\\(|\\bPendingIntent\\.get(?:Activity|Activities|Service|ForegroundService|Broadcast)\\s*\\("
+      }
     },
     {
       "id": "IPC-IMPLICIT-BROADCAST",
@@ -1280,7 +1438,7 @@
     {
       "id": "QUAL-MONEY-FLOAT",
       "title": "Monetary value stored in float/double",
-      "severity": "high",
+      "severity": "medium",
       "category": "Quality",
       "masvs": "MASVS-CODE-4",
       "cwe": "CWE-681",
@@ -1294,7 +1452,7 @@
         "\\b(?:val|var)\\s+\\w*(?i:amount|price|balance|total|fee|money|cost|subtotal|tax|discount|charge|payment|refund|fare|wallet)\\w*\\s*=\\s*\\d+\\.\\d+(?![fFdD]?\\w)"
       ],
       "exclude": "(?i)(percent|ratio|rate|lat|lng|longitude|latitude|alpha|scale|progress|elevation|dp\\b|px\\b|opacity|weight)",
-      "description": "Binary floating point cannot represent most decimal amounts exactly (0.1 + 0.2 != 0.3). Totals, fees, currency conversion and refunds will drift by cents and fail reconciliation.",
+      "description": "Binary floating point cannot represent most decimal amounts exactly (0.1 + 0.2 != 0.3). Totals, fees, currency conversion and refunds will drift by cents and fail reconciliation. Reported once per file; review every money field in the file.",
       "recommendation": "Represent money as BigDecimal (with explicit scale and RoundingMode.HALF_EVEN) or as a long count of minor units (cents), plus a Currency.",
       "fix": {
         "java": "// minor units\nlong amountMinor = 1999L;                       // 19.99 EUR\nCurrency currency = Currency.getInstance(\"EUR\");\n\n// or BigDecimal with explicit scale\nBigDecimal amount = new BigDecimal(\"19.99\");\nBigDecimal total = amount.multiply(BigDecimal.valueOf(qty))\n        .setScale(currency.getDefaultFractionDigits(), RoundingMode.HALF_EVEN);",
@@ -1311,7 +1469,8 @@
         }
       ],
       "scope": "line",
-      "confidence": "high"
+      "confidence": "high",
+      "maxPerFile": 1
     },
     {
       "id": "QUAL-BIGDECIMAL-DOUBLE",
@@ -1671,7 +1830,8 @@
         "gradle": "android {\n    buildTypes {\n        release {\n            isMinifyEnabled = true\n            isShrinkResources = true\n            proguardFiles(\n                getDefaultProguardFile(\"proguard-android-optimize.txt\"),\n                \"proguard-rules.pro\"\n            )\n        }\n    }\n}"
       },
       "scope": "line",
-      "confidence": "high"
+      "confidence": "high",
+      "fileExcludes": "com\\.android\\.library|android[.-]library|androidLibrary|\\bkotlin\\(\\s*\\\"multiplatform\\\"\\s*\\)|kotlin-multiplatform|kotlinMultiplatform|\\\"java-library\\\"|'java-library'|com\\.android\\.dynamic-feature"
     },
     {
       "id": "GRADLE-RELEASE-DEBUGGABLE",
@@ -1799,6 +1959,1002 @@
       },
       "scope": "line",
       "confidence": "high"
+    },
+    {
+      "id": "AUTH-HARDCODED-CREDENTIAL",
+      "title": "Hard-coded credential check (backdoor account)",
+      "severity": "critical",
+      "category": "Security",
+      "masvs": "MASVS-AUTH-1",
+      "cwe": "CWE-798",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "stripStrings": false,
+      "pattern": [
+        "\\b\\w*(?i:user_?name|username|login|user_?id|passw(?:or)?d|passcode|pin_?code|\\bpin\\b|otp|admin)\\w*\\s*(?:\\??\\.\\s*equals(?:IgnoreCase)?\\s*\\(\\s*|==\\s*)\\\"[^\\\"\\s]{3,}\\\"",
+        "\\\"[^\\\"\\s]{3,}\\\"\\s*\\.\\s*equals(?:IgnoreCase)?\\s*\\(\\s*\\w*(?i:user_?name|username|login|passw(?:or)?d|passcode|pin_?code|\\bpin\\b|otp)\\w*\\s*\\)",
+        "(?:getText\\s*\\(\\s*\\)|\\.text)\\s*\\.\\s*toString\\s*\\(\\s*\\)\\s*(?:\\.\\s*equals(?:IgnoreCase)?\\s*\\(\\s*|==\\s*)\\\"[^\\\"\\s]{4,}\\\"",
+        "\\\"[^\\\"\\s]{4,}\\\"\\s*\\.\\s*equals(?:IgnoreCase)?\\s*\\(\\s*[\\w.]+\\s*(?:\\.getText\\s*\\(\\s*\\)|\\.text)\\s*\\.\\s*toString\\s*\\(\\s*\\)\\s*\\)",
+        "\\b\\w*(?i:pin|pass\\w*|otp|code)\\w*\\s*(?:==|\\.equals\\s*\\()\\s*(?:new\\s+)?String\\s*\\(\\s*(?:android\\.util\\.)?Base64\\.decode\\s*\\(\\s*\\\""
+      ],
+      "exclude": "(?i)\\\"(?:null|none|true|false|undefined|guest|anonymous|default|empty|admin_panel)\\\"|\\bR\\.string\\.|getString\\(",
+      "description": "The app compares a user name, password, PIN or OTP with a literal. Anyone who decompiles the APK learns the value, and a special-case account like this is a classic developer backdoor that skips the normal server authentication.",
+      "recommendation": "Remove special accounts and literals from the client. All credential checks must happen on the server; the app only forwards what the user typed over TLS and acts on the server's signed response.",
+      "fix": {
+        "java": "// Never branch on a literal user name / password in the app.\n// Send the credentials to the server and trust only its answer.\nLoginRequest req = new LoginRequest(username, password);\napi.login(req).enqueue(new Callback<LoginResponse>() {\n    @Override public void onResponse(Call<LoginResponse> c, Response<LoginResponse> r) {\n        if (r.isSuccessful() && r.body() != null) session.start(r.body().getAccessToken());\n        else showError(R.string.login_failed);\n    }\n    @Override public void onFailure(Call<LoginResponse> c, Throwable t) { showError(R.string.network_error); }\n});",
+        "kotlin": "// Never branch on a literal user name / password in the app.\nval result = runCatching { api.login(LoginRequest(username, password)) }\nresult.onSuccess { session.start(it.accessToken) }\n      .onFailure { showError(R.string.login_failed) }"
+      },
+      "examples": [
+        {
+          "bad": "if (username.equals(\"devadmin\")) { grantAccess(); }",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "IPC-SENSITIVE-SMS",
+      "title": "Sensitive data sent by SMS",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-1",
+      "cwe": "CWE-319",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "high",
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "sensitive"
+        ],
+        "sink": "\\bsend(?:Multipart)?TextMessage\\s*\\(|\\bsendDataMessage\\s*\\("
+      },
+      "description": "A password, PIN, OTP or token reaches SmsManager. SMS is stored in plaintext on the device and the carrier network, is readable by any app with READ_SMS, and can be intercepted by SIM-swap attackers.",
+      "recommendation": "Never send secrets by SMS from the app. Let the server notify the user through an authenticated channel (push with no secret in the payload, or in-app inbox), and never include the old or new password in any message.",
+      "fix": {
+        "java": "// Notify through the backend without any secret in the message\napi.notifyPasswordChanged(new PasswordChangedEvent(userId))   // server sends a generic alert\n   .enqueue(callback);",
+        "kotlin": "// Notify through the backend without any secret in the message\napi.notifyPasswordChanged(PasswordChangedEvent(userId))"
+      },
+      "examples": [
+        {
+          "bad": "smsManager.sendTextMessage(phone, null, \"New password: \" + password, null, null);",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "IPC-SENSITIVE-BROADCAST",
+      "title": "Sensitive data sent in an unprotected broadcast",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-1",
+      "cwe": "CWE-927",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "high",
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "sensitive"
+        ],
+        "sink": "\\bsend(?:Ordered|Sticky)?Broadcast(?:AsUser)?\\s*\\(",
+        "maxArgs": 1
+      },
+      "description": "An Intent carrying a password, PIN, OTP or token is broadcast without a receiver permission or explicit package, so any installed app can register for the action and read the extras.",
+      "recommendation": "Do not put secrets in broadcasts. For in-app events use an explicit component (setPackage/setClass) or an in-process mechanism (LiveData, Flow, LocalBroadcast replacement); if a broadcast is required, protect it with a signature-level permission.",
+      "fix": {
+        "java": "Intent i = new Intent(ACTION_PASSWORD_CHANGED);\ni.setPackage(getPackageName());              // explicit: stays inside the app\n// no secrets in extras; pass an id and load the data from secure storage\ni.putExtra(\"userId\", userId);\nsendBroadcast(i, \"com.example.permission.INTERNAL\"); // signature permission",
+        "kotlin": "val i = Intent(ACTION_PASSWORD_CHANGED).setPackage(packageName)\ni.putExtra(\"userId\", userId)   // no secrets in extras\nsendBroadcast(i, \"com.example.permission.INTERNAL\")"
+      },
+      "examples": [
+        {
+          "bad": "Intent i = new Intent(\"theBroadcast\"); i.putExtra(\"newpass\", password); sendBroadcast(i);",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "CRYPTO-BASE64-AS-ENCRYPTION",
+      "title": "Secret only Base64-encoded (not encrypted)",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-CRYPTO-1",
+      "cwe": "CWE-261",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "sensitive"
+        ],
+        "sink": "\\bBase64\\.(?:encodeToString|encode)\\s*\\(|\\bBase64\\.getEncoder\\s*\\(\\s*\\)\\s*\\.\\s*encode(?:ToString)?\\s*\\(|\\bencodeBase64(?:String)?\\s*\\(",
+        "args": [
+          0
+        ]
+      },
+      "description": "A credential or other secret is Base64-encoded before being stored or sent. Base64 is an encoding, not encryption: anyone who reads the value decodes it instantly.",
+      "recommendation": "Encrypt with AES-GCM using a key held in the Android Keystore (or use EncryptedSharedPreferences); for passwords, do not store them at all and keep only a server-issued token.",
+      "fix": {
+        "java": "SharedPreferences prefs = EncryptedSharedPreferences.create(context, \"secure_prefs\",\n        new MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),\n        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,\n        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);\nprefs.edit().putString(\"refresh_token\", token).apply();",
+        "kotlin": "val prefs = EncryptedSharedPreferences.create(context, \"secure_prefs\",\n    MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),\n    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,\n    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)\nprefs.edit().putString(\"refresh_token\", token).apply()"
+      },
+      "examples": [
+        {
+          "bad": "String stored = Base64.encodeToString(password.getBytes(), Base64.DEFAULT);",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "IPC-COMMAND-INJECTION",
+      "title": "OS command built from untrusted input",
+      "severity": "critical",
+      "category": "Security",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-78",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "high",
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "untrusted",
+          "userinput"
+        ],
+        "sink": "\\b(?:exec|ProcessBuilder|command)\\s*\\("
+      },
+      "description": "Data from an Intent, deep link, content-provider caller or user input reaches Runtime.exec/ProcessBuilder. Another app can inject shell metacharacters or arguments and run commands with the payment app's permissions and data access.",
+      "recommendation": "Do not run shell commands with external input. Use the Android API that does the job directly; if a command is unavoidable, pass a fixed argument array and validate the input against a strict allow-list.",
+      "fix": {
+        "java": "// Use an argument array and an allow-list instead of a shell string\nif (!host.matches(\"^[a-z0-9.-]{1,253}$\")) throw new IllegalArgumentException(\"bad host\");\nProcess p = new ProcessBuilder(\"/system/bin/ping\", \"-c\", \"1\", host).start();",
+        "kotlin": "require(host.matches(Regex(\"^[a-z0-9.-]{1,253}$\"))) { \"bad host\" }\nval p = ProcessBuilder(\"/system/bin/ping\", \"-c\", \"1\", host).start()"
+      },
+      "examples": [
+        {
+          "bad": "Runtime.getRuntime().exec(\"ping \" + getIntent().getStringExtra(\"host\"));",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "IPC-UNTRUSTED-CODE-LOAD",
+      "title": "Code loaded from a path or class name controlled by another app",
+      "severity": "critical",
+      "category": "Security",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-94",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "high",
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "untrusted"
+        ],
+        "sink": "\\b(?:DexClassLoader|PathClassLoader|InMemoryDexClassLoader)\\s*\\(|\\bClass\\.forName\\s*\\(|\\.loadClass\\s*\\(|\\bSystem\\.load(?:Library)?\\s*\\("
+      },
+      "description": "An externally supplied value decides which code is loaded. An attacker can make the app load and execute their own dex/so file or instantiate an arbitrary class.",
+      "recommendation": "Only load code that ships inside the APK. Map external input to an allow-list of known classes or features instead of passing it to a class loader.",
+      "fix": {
+        "java": "// Map input to a fixed set of implementations\nPaymentHandler handler;\nswitch (type) {\n    case \"card\": handler = new CardHandler(); break;\n    case \"upi\":  handler = new UpiHandler();  break;\n    default: throw new IllegalArgumentException(\"unsupported\");\n}",
+        "kotlin": "val handler = when (type) {\n    \"card\" -> CardHandler()\n    \"upi\" -> UpiHandler()\n    else -> throw IllegalArgumentException(\"unsupported\")\n}"
+      },
+      "examples": [
+        {
+          "bad": "new DexClassLoader(getIntent().getStringExtra(\"plugin\"), dir, null, getClassLoader());",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "STORE-PATH-TRAVERSAL",
+      "title": "File path built from untrusted input (path traversal)",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-STORAGE-2",
+      "cwe": "CWE-22",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "untrusted"
+        ],
+        "sink": "\\b(?:File|FileInputStream|FileOutputStream|FileReader|FileWriter|RandomAccessFile)\\s*\\(|\\bopenFile(?:Input|Output)\\s*\\(|\\bParcelFileDescriptor\\.open\\s*\\(|\\bPaths\\.get\\s*\\(|\\bgetSharedPreferences\\s*\\(|\\bopenOrCreateDatabase\\s*\\(|\\bgetDatabasePath\\s*\\(|\\bgetDir\\s*\\(|\\bdeleteFile\\s*\\(|\\bsetDataSource\\s*\\(|\\bsetOutputFile\\s*\\("
+      },
+      "description": "A file name or path coming from an Intent, deep link or content-provider URI is used to open a file. Values such as ../../shared_prefs/session.xml let another app read or overwrite the payment app's private files.",
+      "recommendation": "Resolve the final path with getCanonicalPath() and verify it is inside the intended directory, or map the input to a fixed file name. In ContentProviders prefer FileProvider with an explicit paths XML.",
+      "fix": {
+        "java": "File base = new File(getFilesDir(), \"statements\");\nFile target = new File(base, name).getCanonicalFile();\nif (!target.getPath().startsWith(base.getCanonicalPath() + File.separator)) {\n    throw new SecurityException(\"path traversal\");\n}",
+        "kotlin": "val base = File(filesDir, \"statements\")\nval target = File(base, name).canonicalFile\nif (!target.path.startsWith(base.canonicalPath + File.separator)) throw SecurityException(\"path traversal\")"
+      },
+      "examples": [
+        {
+          "bad": "return ParcelFileDescriptor.open(new File(getContext().getFilesDir(), uri.getLastPathSegment()), MODE_READ_ONLY);",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "STORE-PROVIDER-SQLI",
+      "title": "Caller-controlled projection/selection passed to SQL",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-89",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "untrusted",
+          "userinput"
+        ],
+        "sink": "\\.query\\s*\\(",
+        "args": [
+          1,
+          2,
+          6
+        ]
+      },
+      "description": "A projection, selection or sort order received from another app (ContentProvider caller, Intent or deep link) is passed straight into a SQL query. Callers can inject SQL to read other tables, e.g. projection '* FROM accounts--'.",
+      "recommendation": "Use SQLiteQueryBuilder with setStrict(true) and setProjectionMap(), ignore caller projections you do not support, and only accept user values through selectionArgs. Do not export the provider unless it is required.",
+      "fix": {
+        "java": "SQLiteQueryBuilder qb = new SQLiteQueryBuilder();\nqb.setTables(\"statements\");\nqb.setStrict(true);\nqb.setStrictColumns(true);\nqb.setStrictGrammar(true);\nqb.setProjectionMap(ALLOWED_COLUMNS);          // Map<String,String> of exposed columns\nreturn qb.query(db, projection, \"user_id = ?\", new String[]{ userId }, null, null, \"date DESC\");",
+        "kotlin": "val qb = SQLiteQueryBuilder().apply {\n    tables = \"statements\"\n    isStrict = true\n    isStrictColumns = true\n    isStrictGrammar = true\n    projectionMap = ALLOWED_COLUMNS\n}\nreturn qb.query(db, projection, \"user_id = ?\", arrayOf(userId), null, null, \"date DESC\")"
+      },
+      "examples": [
+        {
+          "bad": "return qb.query(db, projection, selection, selectionArgs, null, null, sortOrder);",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "CRYPTO-STATIC-SALT",
+      "title": "Hard-coded salt for key derivation",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-CRYPTO-2",
+      "cwe": "CWE-760",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "high",
+      "scope": "line",
+      "flow": {
+        "constant": true,
+        "sink": "\\bPBEKeySpec\\s*\\(",
+        "args": [
+          1
+        ]
+      },
+      "description": "PBKDF2 is used with a salt that is a literal in the app, so the same password always gives the same key on every device and precomputed tables work against all users.",
+      "recommendation": "Generate a random 16-byte salt per user/secret with SecureRandom and store it next to the ciphertext.",
+      "fix": {
+        "java": "byte[] salt = new byte[16];\nnew SecureRandom().nextBytes(salt);\nPBEKeySpec spec = new PBEKeySpec(password, salt, 310_000, 256);",
+        "kotlin": "val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }\nval spec = PBEKeySpec(password, salt, 310_000, 256)"
+      },
+      "examples": [
+        {
+          "bad": "PBEKeySpec spec = new PBEKeySpec(pin, SALT.getBytes(), 1000, 256);",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "NET-LEGACY-HTTP-CLIENT",
+      "title": "Removed Apache HTTP client",
+      "severity": "low",
+      "category": "Quality",
+      "masvs": "MASVS-NETWORK-1",
+      "cwe": "CWE-477",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "high",
+      "scope": "line",
+      "pattern": "\\bnew\\s+DefaultHttpClient\\s*\\(|\\bAndroidHttpClient\\.newInstance\\s*\\(|\\bDefaultHttpClient\\s*\\(",
+      "description": "The Apache HttpClient was removed from Android 6.0. It lacks modern TLS defaults and hostname verification fixes, and apps that still use it need the legacy library flag.",
+      "recommendation": "Use OkHttp (with certificate pinning for payment endpoints) or HttpsURLConnection.",
+      "fix": {
+        "java": "OkHttpClient client = new OkHttpClient.Builder()\n        .certificatePinner(new CertificatePinner.Builder()\n                .add(\"api.example.com\", \"sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\")\n                .build())\n        .build();",
+        "kotlin": "val client = OkHttpClient.Builder()\n    .certificatePinner(CertificatePinner.Builder()\n        .add(\"api.example.com\", \"sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\")\n        .build())\n    .build()"
+      },
+      "examples": [
+        {
+          "bad": "HttpClient httpclient = new DefaultHttpClient();",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "WEB-FILE-URL-RUNTIME",
+      "title": "WebView loads a local file chosen at runtime",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-2",
+      "cwe": "CWE-73",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "pattern": "\\.loadUrl\\s*\\(\\s*\\\"file://[^\\\"]*\\\"\\s*\\+|\\.loadUrl\\s*\\(\\s*\\\"file://\\$|\\.loadUrl\\s*\\([^;]*getExternal(?:Storage|Files)\\w*",
+      "description": "The WebView opens a file:// URL assembled at runtime, often from shared storage. Another app can replace that file with HTML/JavaScript that then runs with the WebView's settings (JavaScript, file access, JS bridges).",
+      "recommendation": "Render statements from app-private storage or assets through WebViewAssetLoader (https://appassets.androidplatform.net/...), keep setAllowFileAccess(false), and never load files from external storage.",
+      "fix": {
+        "java": "WebViewAssetLoader loader = new WebViewAssetLoader.Builder()\n        .addPathHandler(\"/statements/\", new WebViewAssetLoader.InternalStoragePathHandler(\n                this, new File(getFilesDir(), \"statements\")))\n        .build();\nwebView.getSettings().setAllowFileAccess(false);\nwebView.setWebViewClient(new WebViewClientCompat() {\n    @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {\n        return loader.shouldInterceptRequest(r.getUrl());\n    }\n});\nwebView.loadUrl(\"https://appassets.androidplatform.net/statements/latest.html\");",
+        "kotlin": "val loader = WebViewAssetLoader.Builder()\n    .addPathHandler(\"/statements/\", WebViewAssetLoader.InternalStoragePathHandler(\n        this, File(filesDir, \"statements\")))\n    .build()\nwebView.settings.allowFileAccess = false\nwebView.webViewClient = object : WebViewClientCompat() {\n    override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) =\n        loader.shouldInterceptRequest(r.url)\n}\nwebView.loadUrl(\"https://appassets.androidplatform.net/statements/latest.html\")"
+      },
+      "examples": [
+        {
+          "bad": "mWebView.loadUrl(\"file://\" + Environment.getExternalStorageDirectory() + \"/Statements_\" + uname + \".html\");",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "IPC-UNTRUSTED-INTENT-TARGET",
+      "title": "Intent target (component, action or URI) chosen by another app",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-1",
+      "cwe": "CWE-926",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "untrusted"
+        ],
+        "sink": "\\bnew\\s+Intent\\s*\\(|(?<![\\w.])Intent\\s*\\((?!\\s*\\))|\\.setClassName\\s*\\(|\\.setComponent\\s*\\(|\\bComponentName\\s*\\(|\\.setPackage\\s*\\(|\\.setData(?:AndType)?\\s*\\(|\\.setAction\\s*\\(|\\.setSelector\\s*\\("
+      },
+      "description": "Data from an Intent extra, deep link or other app decides which component, action or URI the payment app launches. The app then acts as a confused deputy: it can open non-exported screens, place calls, open attacker links or deliver its own extras to another app.",
+      "recommendation": "Never let external input choose the target. Map the input to a fixed set of internal destinations, validate URIs against an allow-list of schemes and hosts, and launch only explicit intents (setClass with your own classes).",
+      "fix": {
+        "java": "// Map external input to known, explicit destinations only\nClass<?> target;\nswitch (screen) {\n    case \"history\": target = HistoryActivity.class; break;\n    case \"profile\": target = ProfileActivity.class; break;\n    default: return;\n}\nstartActivity(new Intent(this, target));",
+        "kotlin": "val target = when (screen) {\n    \"history\" -> HistoryActivity::class.java\n    \"profile\" -> ProfileActivity::class.java\n    else -> return\n}\nstartActivity(Intent(this, target))"
+      },
+      "examples": [
+        {
+          "bad": "intent.setClassName(getIntent().getStringExtra(\"package\"), getIntent().getStringExtra(\"class\"));",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "IPC-CONFUSED-DEPUTY",
+      "title": "Privileged action performed with values from another app",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-1",
+      "cwe": "CWE-441",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "untrusted"
+        ],
+        "sink": "\\bSettings\\.(?:System|Secure|Global)\\.put\\w*\\s*\\(|\\bgrantUriPermission\\s*\\(|\\bsetWallpaper\\w*\\s*\\(|\\.setStream\\s*\\(|\\bsend(?:Multipart)?TextMessage\\s*\\(|\\bsetComponentEnabledSetting\\s*\\(|\\bsetApplicationEnabledSetting\\s*\\(|\\bSystem\\.setProperty\\s*\\(|\\bsetAccessible\\s*\\(|\\.getMethod\\s*\\(|\\.getDeclaredMethod\\s*\\(|\\.getDeclaredField\\s*\\(|\\.getField\\s*\\(|\\bCookieManager\\.getInstance\\s*\\(\\s*\\)\\s*\\.\\s*setCookie\\s*\\(|\\bGeolocationPermissions\\.getInstance\\s*\\(\\s*\\)\\s*\\.\\s*allow\\s*\\("
+      },
+      "description": "A value received from another app (Intent extra, deep link, provider call, AIDL argument) is used for an operation that needs the payment app's own permissions or internals: writing settings, granting URI access, sending SMS, changing components or calling methods/fields by name via reflection.",
+      "recommendation": "Check the caller first (signature permission or verified package), then validate each value against a strict allow-list. Never pass external names to reflection or permission-granting APIs.",
+      "fix": {
+        "java": "// Only trusted callers, only known values\nif (checkCallingOrSelfPermission(\"com.example.permission.INTERNAL\") != PackageManager.PERMISSION_GRANTED) return;\nif (!ALLOWED_KEYS.contains(key)) return;",
+        "kotlin": "if (checkCallingOrSelfPermission(\"com.example.permission.INTERNAL\") != PackageManager.PERMISSION_GRANTED) return\nif (key !in ALLOWED_KEYS) return"
+      },
+      "examples": [
+        {
+          "bad": "grantUriPermission(getIntent().getStringExtra(\"package\"), Uri.parse(getIntent().getStringExtra(\"uri\")), FLAG_GRANT_READ_URI_PERMISSION);",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "STORE-UNTRUSTED-URI-READ",
+      "title": "Content URI from another app opened without validation",
+      "severity": "low",
+      "category": "Security",
+      "masvs": "MASVS-STORAGE-2",
+      "cwe": "CWE-610",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "low",
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "untrusted"
+        ],
+        "sink": "\\.openInputStream\\s*\\(|\\.openOutputStream\\s*\\(|\\.openFileDescriptor\\s*\\(|\\.openAssetFileDescriptor\\s*\\(|\\bMediaStore\\.Images\\.Media\\.getBitmap\\s*\\(|\\bImageDecoder\\.createSource\\s*\\("
+      },
+      "description": "A content:// or file:// URI supplied by another app (Intent data, activity result, extra) is opened with the app's own permissions. An attacker can point it at the app's private files (file:///data/data/<pkg>/...) or its own providers and have the data copied, displayed or uploaded.",
+      "recommendation": "Reject file:// URIs, reject content URIs whose authority belongs to your own app, and copy picked files only into app-private storage. Prefer the Photo Picker / ACTION_OPEN_DOCUMENT, which return read-only, user-chosen URIs.",
+      "fix": {
+        "java": "Uri uri = data.getData();\nif (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) return;\nString authority = uri.getAuthority();\nif (authority == null || authority.startsWith(getPackageName())) return; // never our own providers\ntry (InputStream in = getContentResolver().openInputStream(uri)) { /* copy to getFilesDir() */ }",
+        "kotlin": "val uri = data?.data ?: return\nif (uri.scheme != ContentResolver.SCHEME_CONTENT) return\nif (uri.authority?.startsWith(packageName) != false) return // never our own providers\ncontentResolver.openInputStream(uri)?.use { /* copy to filesDir */ }"
+      },
+      "examples": [
+        {
+          "bad": "InputStream in = getContentResolver().openInputStream(getIntent().getData());",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "IPC-UNTRUSTED-PREFS-WRITE",
+      "title": "App configuration overwritten by another app",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-1",
+      "cwe": "CWE-15",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "untrusted"
+        ],
+        "sink": "\\.put(?:String|StringSet)\\s*\\(",
+        "args": [
+          1
+        ]
+      },
+      "description": "A value from a deep link, Intent extra or provider caller is saved to SharedPreferences. If it is an endpoint, account or session value the app later trusts, another app can redirect logins or payments (e.g. ?url=https://evil.example) or fix the session.",
+      "recommendation": "Do not persist values that arrive from other apps. Endpoint URLs belong in BuildConfig or remote config signed by your server; account/session data only comes from your authenticated backend.",
+      "fix": {
+        "java": "// Endpoints are compile-time constants, not deep-link parameters\nString loginUrl = BuildConfig.LOGIN_URL;",
+        "kotlin": "// Endpoints are compile-time constants, not deep-link parameters\nval loginUrl = BuildConfig.LOGIN_URL"
+      },
+      "examples": [
+        {
+          "bad": "prefs.edit().putString(\"login_url\", uri.getQueryParameter(\"url\")).apply();",
+          "lang": "java"
+        }
+      ],
+      "fileRequires": "SharedPreferences|getSharedPreferences|PreferenceManager|getDefaultSharedPreferences"
+    },
+    {
+      "id": "IPC-UNSAFE-DESERIALIZATION",
+      "title": "Java deserialization of data from other apps",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-502",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "pattern": [
+        "\\bgetSerializableExtra\\s*\\(",
+        "(?:getIntent\\(\\)|\\bintent)\\s*\\??\\.\\s*(?:getExtras\\(\\)|extras)\\s*\\??\\.\\s*getSerializable\\s*\\(",
+        "\\bnew\\s+ObjectInputStream\\s*\\(|(?<![\\w.])ObjectInputStream\\s*\\(",
+        "\\bprivate\\s+(?:fun\\s+|void\\s+)readObject\\s*\\(\\s*\\w*\\s*:?\\s*(?:java\\.io\\.)?ObjectInputStream"
+      ],
+      "exclude": "^\\s*import\\b",
+      "description": "Serializable objects are rebuilt from bytes another app controls (Intent extras, files, sockets). Any Serializable class on the classpath with side effects in readObject/finalize can be abused to delete or upload files or corrupt memory; custom readObject methods that touch files or the network are such gadgets.",
+      "recommendation": "Pass primitive values or Parcelables with explicit field reads instead of Serializable; on Android 13+ use getSerializableExtra(name, ExpectedClass.class) or getParcelableExtra(name, Class) with a strict type, and keep readObject free of side effects.",
+      "fix": {
+        "java": "// Type-checked extra (API 33+) or primitives only\nOrder order = IntentCompat.getParcelableExtra(getIntent(), \"order\", Order.class);\nif (order == null) { finish(); return; }",
+        "kotlin": "val order = IntentCompat.getParcelableExtra(intent, \"order\", Order::class.java) ?: return finish()"
+      },
+      "examples": [
+        {
+          "bad": "Serializable payload = intent.getSerializableExtra(\"payload\");",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "IPC-FOREIGN-PACKAGE-CODE",
+      "title": "Code loaded from another installed package",
+      "severity": "critical",
+      "category": "Security",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-829",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "high",
+      "scope": "line",
+      "pattern": "\\bCONTEXT_IGNORE_SECURITY\\b|createPackageContext\\s*\\([^;]*CONTEXT_INCLUDE_CODE",
+      "description": "The app creates a package context with CONTEXT_INCLUDE_CODE (and often CONTEXT_IGNORE_SECURITY) and loads classes from it. Any app that matches the package-name prefix, including one an attacker publishes, gets its code executed inside the payment app.",
+      "recommendation": "Do not execute code from other packages. If a plugin model is required, verify the plugin's signing certificate against a pinned value with PackageManager.hasSigningCertificate before loading anything.",
+      "fix": {
+        "java": "// Verify the plugin signer before trusting it\nboolean trusted = getPackageManager().hasSigningCertificate(\n        pluginPackage, PLUGIN_CERT_SHA256, PackageManager.CERT_INPUT_SHA256);\nif (!trusted) return;   // and never use CONTEXT_IGNORE_SECURITY",
+        "kotlin": "val trusted = packageManager.hasSigningCertificate(pluginPackage, PLUGIN_CERT_SHA256, PackageManager.CERT_INPUT_SHA256)\nif (!trusted) return   // and never use CONTEXT_IGNORE_SECURITY"
+      },
+      "examples": [
+        {
+          "bad": "createPackageContext(pkg, CONTEXT_INCLUDE_CODE | CONTEXT_IGNORE_SECURITY).getClassLoader().loadClass(\"x.Loader\");",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "SECRET-URL-CREDENTIALS",
+      "title": "Credentials embedded in a URL",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-STORAGE-1",
+      "cwe": "CWE-798",
+      "languages": [
+        "java",
+        "kotlin",
+        "xml",
+        "properties",
+        "json",
+        "gradle",
+        "js"
+      ],
+      "confidence": "high",
+      "scope": "line",
+      "pattern": "\\b(?:https?|ftp|ftps|wss?|mongodb(?:\\+srv)?|postgres(?:ql)?|mysql|redis|amqp)://[^/\\s:@\\\"'<>$]{2,}:[^/\\s@\\\"'<>$]{3,}@[\\w.-]+",
+      "exclude": "(?i)://(?:user(?:name)?|login):(?:pass(?:word)?|secret|\\*+)@|\\$\\{|example\\.(?:com|org)",
+      "pathExclude": "(^|/)LICENSE",
+      "description": "A URL contains a user name and password (scheme://user:pass@host). Anyone who unpacks the APK gets working credentials for that server, typically a staging or admin endpoint.",
+      "recommendation": "Remove the credentials, rotate them on the server, and authenticate with per-user tokens obtained at runtime. Development endpoints must not ship in release builds.",
+      "fix": {
+        "any": "<!-- no credentials in resources; use a per-user token from your login API -->\n<string name=\"api_base_url\" translatable=\"false\">https://api.example.com/</string>"
+      },
+      "examples": [
+        {
+          "bad": "<string name=\"test_url\">https://adm1n:passw0rd@dev.victim.com</string>",
+          "lang": "xml"
+        }
+      ]
+    },
+    {
+      "id": "NET-TOKEN-IN-URL",
+      "title": "Session token or secret sent in a URL",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-NETWORK-1",
+      "cwe": "CWE-598",
+      "languages": [
+        "java",
+        "kotlin",
+        "js"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "pattern": "\\\"[a-z]+://[^\\\"\\s]*[?&](?i:token|access_?token|auth(?:_?token)?|session(?:_?id)?|sid|api_?key|password|passwd|pin|otp|secret)=(?:\\\"\\s*\\+|\\$)",
+      "description": "A token, password or key is placed in a URL query string. URLs end up in server and proxy logs, browser history, Referer headers and in the Intents other apps can read.",
+      "recommendation": "Send secrets in an Authorization header or POST body over TLS; for web sessions use a short-lived one-time code exchanged server-side.",
+      "fix": {
+        "java": "Request req = new Request.Builder()\n        .url(\"https://api.example.com/deals\")\n        .header(\"Authorization\", \"Bearer \" + accessToken)\n        .build();",
+        "kotlin": "val req = Request.Builder()\n    .url(\"https://api.example.com/deals\")\n    .header(\"Authorization\", \"Bearer $accessToken\")\n    .build()"
+      },
+      "examples": [
+        {
+          "bad": "i.putExtra(\"url\", \"https://shop.example/deals?token=\" + token);",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "NET-INSECURE-BLUETOOTH",
+      "title": "Unauthenticated Bluetooth RFCOMM socket",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-NETWORK-1",
+      "cwe": "CWE-319",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "high",
+      "scope": "line",
+      "pattern": "\\b(?:createInsecureRfcommSocket\\w*|listenUsingInsecureRfcomm\\w*|createInsecureL2capChannel|listenUsingInsecureL2capChannel)\\s*\\(",
+      "description": "Insecure RFCOMM/L2CAP sockets skip pairing authentication and link encryption, so nearby devices can read or inject the data sent over them.",
+      "recommendation": "Use createRfcommSocketToServiceRecord / listenUsingRfcommWithServiceRecord (authenticated, encrypted) and add application-level encryption for payment data.",
+      "fix": {
+        "java": "BluetoothSocket socket = device.createRfcommSocketToServiceRecord(SERVICE_UUID);",
+        "kotlin": "val socket = device.createRfcommSocketToServiceRecord(SERVICE_UUID)"
+      },
+      "examples": [
+        {
+          "bad": "device.createInsecureRfcommSocketToServiceRecord(SERVICE_UUID);",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "NET-LOCAL-SERVER",
+      "title": "Local network server opened by the app",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-1",
+      "cwe": "CWE-1327",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "pattern": "\\bnew\\s+ServerSocket\\s*\\(|(?<![\\w.])ServerSocket\\s*\\(\\s*\\d|\\bNanoHTTPD\\b|\\bembeddedServer\\s*\\(|\\bLocalServerSocket\\s*\\(",
+      "exclude": "^\\s*import\\b",
+      "description": "The app listens on a socket. Every other app on the device (and, if bound to all interfaces, the local network) can connect without any permission and request whatever the server exposes.",
+      "recommendation": "Avoid local servers. If one is necessary bind to 127.0.0.1 only, require a random per-session secret on every request, and never serve files by a requested path.",
+      "fix": {
+        "java": "ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress()); // random port, loopback only\nString secret = randomToken();   // require it on every request",
+        "kotlin": "val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())"
+      },
+      "examples": [
+        {
+          "bad": "ServerSocket server = new ServerSocket(8080);",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "IPC-IMPLICIT-ACTIVITY",
+      "title": "Internal screen opened with an implicit Intent",
+      "severity": "low",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-1",
+      "cwe": "CWE-927",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "low",
+      "scope": "line",
+      "pattern": "\\bstart(?:Activity|ActivityForResult)\\s*\\(\\s*(?:new\\s+)?Intent\\s*\\(\\s*\\\"[a-z][\\w]*(?:\\.[\\w]+){2,}\\\"\\s*\\)",
+      "description": "A screen of the app is launched by a custom action string only. Another app can declare the same intent-filter and be chosen instead, receiving the extras or showing a fake screen (activity hijacking).",
+      "recommendation": "Launch your own screens with explicit intents: new Intent(this, TargetActivity.class).",
+      "fix": {
+        "java": "startActivity(new Intent(this, LoginActivity.class));",
+        "kotlin": "startActivity(Intent(this, LoginActivity::class.java))"
+      },
+      "examples": [
+        {
+          "bad": "startActivity(new Intent(\"com.example.action.LOGIN\"));",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "WEB-WEAK-HOST-CHECK",
+      "title": "URL/host validated with a substring check",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-2",
+      "cwe": "CWE-20",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "pattern": [
+        "\\b\\w*(?i:host|url|uri|domain|origin)\\w*\\s*(?:\\(\\s*\\))?\\s*\\??\\.\\s*(?:endsWith|contains|startsWith|indexOf)\\s*\\(\\s*\\\"[\\w-]+(?:\\.[\\w-]+)+/?\\\"",
+        "\\b(?:getHost|getAuthority)\\s*\\(\\s*\\)\\s*\\??\\.\\s*(?:endsWith|contains|startsWith|indexOf)\\s*\\(\\s*\\\"[\\w-]+(?:\\.[\\w-]+)+/?\\\"",
+        "\\b\\w*(?i:caller|callingPackage|callerPackage)\\w*\\s*(?:\\(\\s*\\))?\\s*\\??\\.\\s*(?:endsWith|contains|startsWith)\\s*\\(\\s*\\\"[^\\\"]+\\\"",
+        "\\bgetCallingPackage\\s*\\(\\s*\\)\\s*\\??\\.\\s*(?:endsWith|contains|startsWith)\\s*\\(\\s*\\\""
+      ],
+      "exclude": "endsWith\\s*\\(\\s*\\\"\\.|\\.(?:md|png|jpe?g|gif|svg|webp|json|xml|html?|pdf|txt|js|css|apk|zip)\\\"\\s*[,)]",
+      "fileRequires": "(?i)Uri|URL|getCalling|WebView|Intent",
+      "description": "A host, URL or calling package is accepted because it contains, starts with or ends with a string. evil-example.com, example.com.evil.net, https://example.com@evil.net or a package named 'oversecured.evil' all pass such checks.",
+      "recommendation": "Parse the URL with Uri.parse, require the https scheme and compare the host for exact equality (or a proper subdomain check with a leading dot). For callers, compare signing certificates, not package-name prefixes.",
+      "fix": {
+        "java": "Uri u = Uri.parse(url);\nString host = u.getHost();\nboolean ok = \"https\".equals(u.getScheme()) && host != null\n        && (host.equals(\"example.com\") || host.endsWith(\".example.com\"))\n        && u.getUserInfo() == null;",
+        "kotlin": "val u = Uri.parse(url)\nval host = u.host\nval ok = u.scheme == \"https\" && host != null &&\n    (host == \"example.com\" || host.endsWith(\".example.com\")) && u.userInfo == null"
+      },
+      "examples": [
+        {
+          "bad": "if (host != null && host.endsWith(\"example.com\")) { webView.loadUrl(url); }",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "MAN-SECRET-CODE",
+      "title": "Hidden dialer secret code entry point",
+      "severity": "low",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-1",
+      "cwe": "CWE-912",
+      "languages": [
+        "xml"
+      ],
+      "confidence": "high",
+      "scope": "line",
+      "pathInclude": "(^|/)AndroidManifest\\.xml$",
+      "pattern": "android:scheme\\s*=\\s*\\\"android_secret_code\\\"",
+      "description": "The app registers a *#*#code#*#* secret dialer code. Such hidden entry points usually expose debug or support features, and any app (or a person holding the phone) can trigger them by broadcasting the code.",
+      "recommendation": "Remove secret codes from release builds, or require authentication inside the handler before doing anything.",
+      "fix": {
+        "any": "<!-- remove the android_secret_code receiver from the release manifest (use a debug source set) -->"
+      },
+      "examples": [
+        {
+          "bad": "<data android:scheme=\"android_secret_code\" android:host=\"6822\" />",
+          "lang": "xml"
+        }
+      ]
+    },
+    {
+      "id": "STORE-SENSITIVE-SQLITE",
+      "title": "Credentials stored in an unencrypted database",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-STORAGE-1",
+      "cwe": "CWE-312",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "sensitive"
+        ],
+        "sink": "\\b(?:execSQL|insert|insertOrThrow|insertWithOnConflict|replace|replaceOrThrow)\\s*\\("
+      },
+      "fileExcludes": "net\\.zetetic|net\\.sqlcipher|SupportFactory|SQLCipher",
+      "description": "A password, PIN, card number or token is written to a plain SQLite database. The file sits unencrypted in the app's data directory and is exposed through backups, rooted devices and any file-read bug.",
+      "recommendation": "Do not store credentials. Keep only a server-issued token, encrypted with a Keystore key (or use SQLCipher with a Keystore-protected passphrase for whole-database encryption).",
+      "fix": {
+        "java": "// Store only an encrypted refresh token, never the password\nbyte[] enc = keystoreCipher.encrypt(refreshToken.getBytes(StandardCharsets.UTF_8));\nContentValues v = new ContentValues();\nv.put(\"token_enc\", enc);\ndb.insert(\"session\", null, v);",
+        "kotlin": "val enc = keystoreCipher.encrypt(refreshToken.toByteArray())\ndb.insert(\"session\", null, ContentValues().apply { put(\"token_enc\", enc) })"
+      },
+      "examples": [
+        {
+          "bad": "db.execSQL(\"INSERT INTO myuser VALUES ('\" + user + \"', '\" + password + \"');\");",
+          "lang": "java"
+        }
+      ],
+      "pattern": "\\bexecSQL\\s*\\(\\s*\\\"(?i:\\s*INSERT\\s+(?:OR\\s+\\w+\\s+)?INTO\\s+\\w*(?:account|user|login|credential|password|card|wallet)\\w*[^\\\"]*VALUES\\s*\\(\\s*'[^']+'\\s*,\\s*'[^']+')"
+    },
+    {
+      "id": "STORE-SENSITIVE-FILE",
+      "title": "Credentials written to a plain file",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-STORAGE-1",
+      "cwe": "CWE-312",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "sensitive"
+        ],
+        "sink": "\\.(?:write|append|print|println)\\s*\\(|\\bwriteText\\s*\\(|\\bwriteBytes\\s*\\(|\\bFiles\\.write\\s*\\("
+      },
+      "fileExcludes": "EncryptedFile|CipherOutputStream",
+      "description": "A password, PIN, card number or token is written to a file without encryption. Temp files, cache files and anything on external storage can be read by other apps, backups or a forensic image.",
+      "recommendation": "Do not persist credentials. If data must be stored, use Jetpack Security EncryptedFile with a MasterKey in the Android Keystore, in app-private storage.",
+      "fix": {
+        "java": "MasterKey key = new MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build();\nEncryptedFile file = new EncryptedFile.Builder(context, new File(context.getFilesDir(), \"session.bin\"), key,\n        EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB).build();\ntry (OutputStream out = file.openFileOutput()) { out.write(token.getBytes(StandardCharsets.UTF_8)); }",
+        "kotlin": "val key = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()\nval file = EncryptedFile.Builder(context, File(context.filesDir, \"session.bin\"), key,\n    EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB).build()\nfile.openFileOutput().use { it.write(token.toByteArray()) }"
+      },
+      "examples": [
+        {
+          "bad": "fw.write(usr.getText().toString() + \":\" + pwd.getText().toString());",
+          "lang": "java"
+        }
+      ],
+      "fileRequires": "(?:FileWriter|FileOutputStream|BufferedWriter|PrintWriter|openFileOutput|OutputStreamWriter|\\bwriteText\\s*\\(|\\bwriteBytes\\s*\\(|Files\\.write)"
+    },
+    {
+      "id": "NATIVE-UNSAFE-FUNCTION",
+      "title": "Unbounded C string function (buffer overflow)",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-120",
+      "languages": [
+        "c"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "pattern": "\\b(?:strcpy|strcat|sprintf|vsprintf|gets|wcscpy|wcscat)\\s*\\(",
+      "description": "strcpy/strcat/sprintf/gets copy without a length limit. Input longer than the destination buffer overwrites the stack or heap, which can crash the app or lead to code execution inside the payment process.",
+      "recommendation": "Use bounded functions (strlcpy/snprintf, or std::string) and always check the input length before copying.",
+      "fix": {
+        "any": "char buf[64];\nif (strlen(input) >= sizeof(buf)) return JNI_FALSE;\nsnprintf(buf, sizeof(buf), \"%s\", input);"
+      },
+      "examples": [
+        {
+          "bad": "strcpy(code, (*env)->GetStringUTFChars(env, jcode, 0));",
+          "lang": "c"
+        }
+      ]
+    },
+    {
+      "id": "NATIVE-HARDCODED-SECRET",
+      "title": "Secret compared in native code",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-STORAGE-1",
+      "cwe": "CWE-798",
+      "languages": [
+        "c"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "pattern": [
+        "\\bstrn?(?:case)?cmp\\s*\\([^;]*\\\"[^\\\"\\s]{4,}\\\"",
+        "#define\\s+\\w*(?i:key|secret|pass|token|pin)\\w*\\s+\\\"[^\\\"]{4,}\\\"",
+        "\\b(?:const\\s+)?char\\s*\\*?\\s*\\w*(?i:key|secret|pass|token|pin)\\w*\\s*(?:\\[\\s*\\d*\\s*\\])?\\s*=\\s*\\\"[^\\\"]{6,}\\\"",
+        "\\)\\s*(?:==|!=)\\s*\\\"[^\\\"\\s]{4,}\\\"\\s*;"
+      ],
+      "description": "A key, password or other secret is a literal in the native library. Moving secrets to C does not hide them: `strings libapp.so` or any disassembler shows them immediately.",
+      "recommendation": "Keep secrets on the server; verify codes server-side. If a device secret is needed, generate it at runtime in the Android Keystore.",
+      "fix": {
+        "any": "/* no secrets in native code: send the entered code to the server for verification */"
+      },
+      "examples": [
+        {
+          "bad": "if (strncmp(code, \"olsdfgad;lh\", 11) == 0) return JNI_TRUE;",
+          "lang": "c"
+        }
+      ]
+    },
+    {
+      "id": "CRYPTO-XOR-ENCRYPTION",
+      "title": "XOR / custom byte scrambling used as encryption",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-CRYPTO-1",
+      "cwe": "CWE-327",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "pattern": [
+        "\\(\\s*byte\\s*\\)\\s*\\(\\s*\\w+\\s*\\[\\s*\\w+\\s*\\]\\s*\\^\\s*[\\w.\\[\\]]+\\s*\\)",
+        "\\w+\\s*\\[\\s*\\w+\\s*\\]\\s*\\^=\\s*[\\w.\\[\\]]+",
+        "\\(\\s*\\w+(?:\\.toInt\\(\\))?\\s+xor\\s+[\\w.\\[\\]]+(?:\\.toInt\\(\\))?\\s*\\)\\s*\\.toByte\\(\\)"
+      ],
+      "contextRequires": "(?i)encrypt|decrypt|cipher|obfuscat|scramble|secret|password|key",
+      "contextLines": 8,
+      "description": "Data is 'encrypted' by XOR-ing bytes with a constant or short key. This is trivially reversible: one known plaintext (or a look at the decompiled code) reveals the key for every user.",
+      "recommendation": "Use AES-GCM from javax.crypto with a key from the Android Keystore; for passwords, do not store or compare them on the device at all.",
+      "fix": {
+        "java": "Cipher c = Cipher.getInstance(\"AES/GCM/NoPadding\");\nc.init(Cipher.ENCRYPT_MODE, keystoreKey);           // key from AndroidKeyStore\nbyte[] iv = c.getIV();\nbyte[] ct = c.doFinal(plain);",
+        "kotlin": "val c = Cipher.getInstance(\"AES/GCM/NoPadding\").apply { init(Cipher.ENCRYPT_MODE, keystoreKey) }\nval iv = c.iv\nval ct = c.doFinal(plain)"
+      },
+      "examples": [
+        {
+          "bad": "bytes[i] = (byte) (bytes[i] ^ 16);",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "NET-NSC-CLEARTEXT-DOMAIN",
+      "title": "Cleartext allowed for specific domains",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-NETWORK-1",
+      "cwe": "CWE-319",
+      "languages": [
+        "xml"
+      ],
+      "confidence": "high",
+      "scope": "line",
+      "pattern": "<domain-config[^>]*cleartextTrafficPermitted\\s*=\\s*\\\"true\\\"",
+      "description": "The network security config allows plain HTTP for the listed domains. Anything sent to them (balances, addresses, auth headers) can be read and changed on the network path.",
+      "recommendation": "Serve those hosts over HTTPS. If cleartext is unavoidable (e.g. .onion or local development hosts), keep the list minimal, never send credentials to them, and verify responses at the application layer.",
+      "fix": {
+        "any": "<network-security-config>\n    <base-config cleartextTrafficPermitted=\"false\" />\n    <!-- debug-only overrides belong in src/debug/res/xml -->\n</network-security-config>"
+      },
+      "examples": [
+        {
+          "bad": "<domain-config cleartextTrafficPermitted=\"true\"><domain>api.example.com</domain></domain-config>",
+          "lang": "xml"
+        }
+      ]
+    },
+    {
+      "id": "IPC-RESULT-FORWARD",
+      "title": "Intent data from another app returned with setResult",
+      "severity": "high",
+      "category": "Security",
+      "masvs": "MASVS-PLATFORM-1",
+      "cwe": "CWE-925",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "flow": {
+        "kinds": [
+          "untrusted"
+        ],
+        "sink": "\\bsetResult\\s*\\(",
+        "args": [
+          1
+        ]
+      },
+      "description": "An Intent (or data chosen by) another app is handed back to the caller with setResult. If it carries FLAG_GRANT_*_URI_PERMISSION and a content:// URI, the caller receives access to the payment app's non-exported providers or files; private data selected by the caller's parameters can also leak this way.",
+      "recommendation": "Build a fresh result Intent containing only the fields you intend to return, clear grant flags (removeFlags) and never copy an incoming Intent or caller-selected data into the result.",
+      "fix": {
+        "java": "Intent result = new Intent();\nresult.putExtra(\"status\", status);            // only what you intend to return\nresult.removeFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);\nsetResult(RESULT_OK, result);",
+        "kotlin": "val result = Intent().putExtra(\"status\", status)\nresult.removeFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)\nsetResult(RESULT_OK, result)"
+      },
+      "examples": [
+        {
+          "bad": "protected void onActivityResult(int req, int res, Intent data) { setResult(res, data); }",
+          "lang": "java"
+        }
+      ]
+    },
+    {
+      "id": "IPC-SERIALIZABLE-GADGET",
+      "title": "Serializable class with dangerous lifecycle code",
+      "severity": "medium",
+      "category": "Security",
+      "masvs": "MASVS-CODE-4",
+      "cwe": "CWE-502",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "pattern": "\\bprotected\\s+void\\s+finalize\\s*\\(|\\bprotected\\s+fun\\s+finalize\\s*\\(|\\bprivate\\s+native\\s+\\w+|\\bprivate\\s+external\\s+fun\\b|\\bprivate\\s+(?:void\\s+|fun\\s+)readResolve\\s*\\(",
+      "fileRequires": "implements\\s+(?:[\\w.]+\\s*,\\s*)*(?:java\\.io\\.)?Serializable\\b|:\\s*(?:java\\.io\\.)?Serializable\\b",
+      "description": "A Serializable class runs native code or cleanup logic in finalize/readResolve. When another app sends a crafted serialized object (for example in an Intent extra), the payment app instantiates it with attacker-chosen field values, so the finalizer can free arbitrary pointers or touch arbitrary files.",
+      "recommendation": "Do not make classes with native handles or side effects Serializable; mark such fields transient and validate them, or switch to explicit Parcelable/JSON with a fixed schema.",
+      "fix": {
+        "java": "public final class MemoryState {      // not Serializable\n    private transient long ptr;       // never restored from a stream\n    public void close() { if (ptr != 0) { freePtr(ptr); ptr = 0; } }\n}",
+        "kotlin": "class MemoryState : AutoCloseable {   // not Serializable\n    @Transient private var ptr: Long = 0\n    override fun close() { if (ptr != 0L) { freePtr(ptr); ptr = 0 } }\n}"
+      },
+      "examples": [
+        {
+          "bad": "class MemoryState implements Serializable { private long ptr; protected void finalize() { freePtr(ptr); } }",
+          "lang": "java"
+        }
+      ]
     }
   ]
 }

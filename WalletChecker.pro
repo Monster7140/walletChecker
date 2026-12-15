@@ -13,6 +13,7 @@ DEFINES += MINIZ_NO_ZLIB_COMPATIBLE_NAMES MINIZ_NO_TIME
 INCLUDEPATH += src third_party/miniz
 
 HEADERS += \
+    src/DataFlow.h \
     src/AnalysisController.h \
     src/CodeUtils.h \
     src/Finding.h \
@@ -30,6 +31,7 @@ HEADERS += \
     third_party/miniz/miniz.h
 
 SOURCES += \
+    src/DataFlow.cpp \
     src/AnalysisController.cpp \
     src/CodeUtils.cpp \
     src/FindingsModel.cpp \
