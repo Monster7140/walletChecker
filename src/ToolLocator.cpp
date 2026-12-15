@@ -79,15 +79,21 @@ QString ToolLocator::findJadxJar(const QString &configured)
     return QString();
 }
 
-QString ToolLocator::findLlamaServer(const QString &configured)
+QString ToolLocator::findLlamaServer(const QString &configured, const QStringList &backends)
 {
     if (!configured.isEmpty() && QFileInfo(configured).isFile())
         return configured;
     QStringList c;
     const QStringList roots = searchRoots();
-    for (int i = 0; i < roots.size(); ++i) {
-        c << roots.at(i) + QStringLiteral("/tools/llama/llama-server") + QLatin1String(kExe)
-          << roots.at(i) + QStringLiteral("/tools/llama/bin/llama-server") + QLatin1String(kExe);
+    QStringList dirs;
+    for (int b = 0; b < backends.size(); ++b)
+        dirs << QStringLiteral("llama-") + backends.at(b);
+    dirs << QStringLiteral("llama");
+    for (int d = 0; d < dirs.size(); ++d) {
+        for (int i = 0; i < roots.size(); ++i) {
+            c << roots.at(i) + QStringLiteral("/tools/") + dirs.at(d) + QStringLiteral("/llama-server") + QLatin1String(kExe)
+              << roots.at(i) + QStringLiteral("/tools/") + dirs.at(d) + QStringLiteral("/bin/llama-server") + QLatin1String(kExe);
+        }
     }
     const QString found = firstExisting(c);
     if (!found.isEmpty())

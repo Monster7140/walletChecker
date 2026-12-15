@@ -15,7 +15,9 @@ public:
     static QStringList searchRoots();
     static QString findJava(const QString &configured = QString());
     static QString findJadxJar(const QString &configured = QString());
-    static QString findLlamaServer(const QString &configured = QString());
+    // backends: preferred order, e.g. {"cuda","vulkan","cpu"}; looks in tools/llama-<backend>/ then tools/llama/
+    static QString findLlamaServer(const QString &configured = QString(),
+                                   const QStringList &backends = QStringList());
     static QStringList findModels();
     static QString findRulesFile();
 

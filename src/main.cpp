@@ -5,6 +5,7 @@
 
 #include <QCommandLineParser>
 #include <QDir>
+#include <QEventLoop>
 #include <QFileInfo>
 #include <QFont>
 #include <QGuiApplication>
@@ -46,20 +47,39 @@ int runCli(QGuiApplication &app)
                               QStringLiteral("Exit with code 2 if a finding of this severity or worse exists (critical|high|medium|low)."),
                               QStringLiteral("severity"));
     QCommandLineOption tests(QStringLiteral("include-tests"), QStringLiteral("Also scan unit/instrumentation test sources."));
+    QCommandLineOption aiVerify(QStringLiteral("ai-verify"),
+                                QStringLiteral("Let the bundled local model verify findings of this severity or worse and draft fixes (critical|high|medium|low)."),
+                                QStringLiteral("severity"));
     p.addOption(scan);
     p.addOption(pdf);
     p.addOption(json);
     p.addOption(html);
     p.addOption(failOn);
     p.addOption(tests);
+    p.addOption(aiVerify);
     p.process(app);
 
-    AnalysisController controller(0);
+    LlmClient *llm = p.isSet(aiVerify) ? new LlmClient(&app) : 0;
+    AnalysisController controller(llm);
     controller.setIncludeTests(p.isSet(tests));
     QString error;
     if (!controller.runBlocking(p.value(scan), &error)) {
         fprintf(stderr, "Analysis failed: %s\n", qPrintable(error));
         return 1;
+    }
+    if (llm) {
+        fprintf(stderr, "AI: %s\n", qPrintable(llm->selectionReason()));
+        QEventLoop loop;
+        QObject::connect(&controller, &AnalysisController::triageChanged, &loop, [&]() {
+            if (!controller.triageRunning())
+                loop.quit();
+            else
+                fprintf(stderr, "AI verified %d/%d\n", controller.triageDone(), controller.triageTotal());
+        });
+        controller.triage(Severity::fromString(p.value(aiVerify)));
+        if (controller.triageRunning())
+            loop.exec();
+        llm->stopServer();
     }
     const FindingList findings = controller.currentFindings();
     QVector<int> counts(Severity::Count, 0);
@@ -70,8 +90,9 @@ int runCli(QGuiApplication &app)
             counts[0], counts[1], counts[2], counts[3], counts[4]);
     for (int i = 0; i < findings.size(); ++i) {
         const Finding &f = findings.at(i);
-        fprintf(stdout, "  [%-8s] %-28s %s:%d  %s\n", qPrintable(Severity::toString(f.severity)), qPrintable(f.ruleId),
-                qPrintable(f.relPath), f.line, qPrintable(f.title));
+        fprintf(stdout, "  [%-8s] %-28s %s:%d  %s%s\n", qPrintable(Severity::toString(f.severity)), qPrintable(f.ruleId),
+                qPrintable(f.relPath), f.line, qPrintable(f.title),
+                f.aiVerdict.isEmpty() ? "" : qPrintable(QStringLiteral("  [AI: %1]").arg(f.aiVerdict)));
     }
     QString err;
     if (p.isSet(pdf) && !ReportExporter::exportPdf(p.value(pdf), controller.meta(), findings, controller.aiNotesText(), &err))
@@ -94,8 +115,11 @@ int runCli(QGuiApplication &app)
 int main(int argc, char *argv[])
 {
     const bool cli = hasCliFlag(argc, argv);
-    if (cli && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
-        qputenv("QT_QPA_PLATFORM", "offscreen");   // reports render without a display
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MAC)
+    // Headless Linux/CI: render reports without an X server.
+    if (cli && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") && qEnvironmentVariableIsEmpty("DISPLAY"))
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+#endif
 
     QCoreApplication::setOrganizationName(QStringLiteral("WalletChecker"));
     QCoreApplication::setApplicationName(QStringLiteral("WalletChecker"));
@@ -123,6 +147,8 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("analyzer"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("ai"), &llm);
+    // Developer aid: open the AI tab of the first finding and request a review (used for screenshots/tests).
+    engine.rootContext()->setContextProperty(QStringLiteral("uiDemoAi"), !qgetenv("WALLETCHECKER_DEMO_AI").isEmpty());
     engine.load(QUrl(QStringLiteral("qrc:/qml/main.qml")));
     if (engine.rootObjects().isEmpty())
         return -1;
@@ -132,7 +158,7 @@ int main(int argc, char *argv[])
 
     // Allow "WalletChecker.exe some.apk" (e.g. Windows "Open with").
     const QStringList args = app.arguments();
-    if (args.size() > 1 && QFileInfo(args.at(1)).exists())
+    if (args.size() > 1 && !args.at(1).startsWith(QLatin1Char('-')) && QFileInfo(args.at(1)).exists())
         controller.analyze(args.at(1));
 
     // Developer aid for docs/CI: WALLETCHECKER_SCREENSHOT=out.png [WALLETCHECKER_PAGE=1] [WALLETCHECKER_SELECT=row]

@@ -21,6 +21,15 @@ Item {
         if (aiData.text === undefined && tabs.currentIndex === 1 && !hasFinding) tabs.currentIndex = 0
     }
 
+    property bool demoDone: false
+    onSourceIndexChanged: {
+        if (uiDemoAi && !demoDone && sourceIndex >= 0) {
+            demoDone = true
+            tabs.currentIndex = 1
+            analyzer.aiReview(sourceIndex)
+        }
+    }
+
     Connections {
         target: analyzer
         onAiUpdated: if (sourceIndex === detail.sourceIndex) detail.aiData = analyzer.aiResult(detail.sourceIndex)
@@ -132,7 +141,7 @@ Item {
                         IconButton { iconName: "copy"; label: "Copy"; onClicked: analyzer.copyText(finding.fixedLine) }
                         IconButton {
                             iconName: "wrench"; label: "Apply to file"
-                            visible: analyzer.canApplyFix()
+                            visible: analyzer.canApplyFix
                             onClicked: {
                                 var err = analyzer.applyFix(detail.sourceIndex, finding.fixedLine, false)
                                 detail.applyMessage = err.length ? err : "Applied. Backup saved as .orig – re-scan to refresh."
@@ -225,7 +234,7 @@ Item {
                             IconButton { iconName: "copy"; label: "Copy code"; onClicked: analyzer.copyText(detail.aiData.code) }
                             IconButton {
                                 iconName: "wrench"; label: "Apply"
-                                visible: analyzer.canApplyFix() && !detail.aiData.running
+                                visible: analyzer.canApplyFix && !detail.aiData.running
                                 onClicked: {
                                     var err = analyzer.applyFix(detail.sourceIndex, detail.aiData.code, true)
                                     detail.applyMessage = err.length ? err : "Applied. Backup saved as .orig – re-scan to refresh."
@@ -237,6 +246,7 @@ Item {
                             Layout.fillWidth: true
                             maxHeight: 4000
                             entries: detail.aiData.diff || []
+                            contextLines: 3
                             language: finding.language || "java"
                             lineOffset: (detail.aiData.contextStart || 1) - 1
                         }

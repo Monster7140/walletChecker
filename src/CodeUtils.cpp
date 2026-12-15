@@ -249,7 +249,7 @@ QVariantList CodeUtils::diffLines(const QStringList &a, const QStringList &b)
             e[QStringLiteral("oldLine")] = i + 1;
             e[QStringLiteral("newLine")] = j + 1;
             ++i; ++j;
-        } else if (j < m && (i >= n || lcs[i][j + 1] >= lcs[i + 1][j])) {
+        } else if (j < m && (i >= n || lcs[i][j + 1] > lcs[i + 1][j])) {
             e[QStringLiteral("type")] = QStringLiteral("+");
             e[QStringLiteral("text")] = b.at(j);
             e[QStringLiteral("oldLine")] = 0;

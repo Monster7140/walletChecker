@@ -131,7 +131,14 @@ QString LlmClient::modelName() const
 
 QString LlmClient::serverPath() const
 {
-    return ToolLocator::findLlamaServer(m_serverPath);
+    // Pick the llama.cpp build that matches the GPU: CUDA for NVIDIA, Vulkan for AMD/Intel, CPU otherwise.
+    QStringList backends;
+    if (m_hw.cuda || m_hw.gpuVendor == QLatin1String("nvidia"))
+        backends << QStringLiteral("cuda") << QStringLiteral("vulkan");
+    else if (m_hw.vramGb > 0)
+        backends << QStringLiteral("vulkan");
+    backends << QStringLiteral("cpu");
+    return ToolLocator::findLlamaServer(m_serverPath, backends);
 }
 
 void LlmClient::setServerPath(const QString &p)

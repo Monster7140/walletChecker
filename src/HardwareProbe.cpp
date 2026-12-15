@@ -131,6 +131,21 @@ void probeDxgi(HardwareInfo &hw)
 HardwareInfo HardwareProbe::detect()
 {
     HardwareInfo hw;
+    // Test hook: WALLETCHECKER_FAKE_HW="ram=32,vram=12,gpu=NVIDIA GeForce RTX 4070"
+    const QString fake = QString::fromLocal8Bit(qgetenv("WALLETCHECKER_FAKE_HW"));
+    if (!fake.isEmpty()) {
+        hw.cpuThreads = QThread::idealThreadCount();
+        hw.cpuArch = QSysInfo::currentCpuArchitecture();
+        const QStringList parts = fake.split(QLatin1Char(','));
+        for (int i = 0; i < parts.size(); ++i) {
+            const QString k = parts.at(i).section(QLatin1Char('='), 0, 0).trimmed();
+            const QString v = parts.at(i).section(QLatin1Char('='), 1).trimmed();
+            if (k == QLatin1String("ram")) { hw.totalRamGb = v.toDouble(); hw.freeRamGb = v.toDouble() * 0.7; }
+            else if (k == QLatin1String("vram")) hw.vramGb = v.toDouble();
+            else if (k == QLatin1String("gpu")) { hw.gpuName = v; hw.gpuVendor = QStringLiteral("nvidia"); hw.cuda = true; }
+        }
+        return hw;
+    }
     hw.cpuThreads = QThread::idealThreadCount();
     hw.cpuArch = QSysInfo::currentCpuArchitecture();
     probeRam(hw);

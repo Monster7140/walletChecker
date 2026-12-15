@@ -46,6 +46,7 @@ class AnalysisController : public QObject
     Q_PROPERTY(int triageDone READ triageDone NOTIFY triageChanged)
     Q_PROPERTY(int triageTotal READ triageTotal NOTIFY triageChanged)
     Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
+    Q_PROPERTY(bool canApplyFix READ canApplyFix NOTIFY resultsChanged)
 
 public:
     AnalysisController(LlmClient *llm, QObject *parent = 0);
@@ -103,7 +104,7 @@ public:
     Q_INVOKABLE void stopTriage();
 
     // Actions
-    Q_INVOKABLE bool canApplyFix() const { return m_meta.sourceKind == QLatin1String("folder"); }
+    bool canApplyFix() const { return m_meta.sourceKind == QLatin1String("folder"); }
     Q_INVOKABLE QString applyFix(int sourceIndex, const QString &replacementCode, bool wholeContext);
     Q_INVOKABLE void copyText(const QString &text);
     Q_INVOKABLE void setSuppressed(int row, bool suppressed);
