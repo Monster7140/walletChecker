@@ -96,7 +96,7 @@ jobs:
         run: |
           Copy-Item tools\join-models.cmd, tools\join_models.ps1 dist\WalletChecker\models\
           Get-ChildItem dist\WalletChecker -Directory | ForEach-Object { Write-Host $_.Name }
-          foreach ($p in @('tools\jre\bin\java.exe', 'tools\llama-cpu\llama-server.exe', 'rules\rules.json', 'models\models.json')) {
+          foreach ($p in @('tools\jre\bin\java.exe', 'tools\llama-cpu\llama-server.exe', 'tools\llama-cuda\llama-server.exe', 'tools\llama-vulkan\llama-server.exe', 'rules\rules.json', 'models\models.json')) {
             if (-not (Test-Path "dist\WalletChecker\$p")) { throw "missing $p" }
           }
           if (-not (Get-ChildItem dist\WalletChecker\tools\jadx -Recurse -Filter 'jadx-*.jar')) { throw 'missing jadx' }
