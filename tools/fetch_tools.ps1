@@ -83,8 +83,17 @@ Write-Host "`n[3/4] llama.cpp server ($Backends)"
 $ghHeaders = @{ "User-Agent" = "walletchecker-fetch" }
 # In GitHub Actions the anonymous API limit (60 calls/hour, shared by the runner's IP) is easy to hit.
 if ($env:GITHUB_TOKEN) { $ghHeaders["Authorization"] = "Bearer $env:GITHUB_TOKEN" }
-$rel = Invoke-RestMethod -UseBasicParsing -Headers $ghHeaders `
-    -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
+# llama.cpp's "latest" release is not always a binary build (it can be a tooling release with no
+# Windows zips), so take the newest release that has a Windows CPU build.
+$rel = $null
+foreach ($page in 1..3) {
+    $list = Invoke-RestMethod -UseBasicParsing -Headers $ghHeaders `
+        -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=50&page=$page"
+    $rel = $list | Where-Object { -not $_.draft -and ($_.assets.name -match 'bin-win-(cpu|avx2)-x64\.zip$') } |
+        Select-Object -First 1
+    if ($rel -or -not $list) { break }
+}
+if (-not $rel) { throw "No llama.cpp release with Windows builds found" }
 Write-Host "  release $($rel.tag_name)"
 $patterns = @{
     "cuda"   = @('bin-win-cuda-12\.\d+-x64\.zip$', '^cudart-llama-bin-win-cuda-12\.\d+-x64\.zip$')
