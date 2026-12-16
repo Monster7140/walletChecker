@@ -59,7 +59,8 @@ jobs:
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
-        run: & "$env:pythonLocation\python.exe" tests\run_tests.py dist\WalletChecker.exe
+        run: |
+          & "$env:pythonLocation\python.exe" tests\run_tests.py dist\WalletChecker.exe
 
       - uses: actions/upload-artifact@v4
         with:
