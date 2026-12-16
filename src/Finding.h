@@ -63,6 +63,7 @@ struct Finding
     QString fixedLine;      // auto-fix replacement for the offending line ("" = none)
     QString language;       // java / kotlin / xml / gradle / ...
     bool suppressed = false;
+    QString trace;          // data-flow path: source -> ... -> sink ("" for pattern matches)
     QString aiVerdict;      // "", TRUE_POSITIVE, FALSE_POSITIVE (set by local AI triage)
 
     QString key() const { return ruleId + QLatin1Char('|') + relPath + QLatin1Char('|') + QString::number(line); }
@@ -90,6 +91,7 @@ struct Finding
         m.insert(QStringLiteral("fixedLine"), fixedLine);
         m.insert(QStringLiteral("language"), language);
         m.insert(QStringLiteral("suppressed"), suppressed);
+        m.insert(QStringLiteral("trace"), trace);
         m.insert(QStringLiteral("aiVerdict"), aiVerdict);
         return m;
     }

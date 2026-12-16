@@ -131,6 +131,16 @@ Item {
                     spacing: 10
                     SectionTitle { text: "Why it matters" }
                     Label { Layout.fillWidth: true; text: finding.description || ""; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: 13; lineHeight: 1.15 }
+                    SectionTitle { text: "Data flow"; visible: (finding.trace || "").length > 0 }
+                    Label {
+                        visible: (finding.trace || "").length > 0
+                        Layout.fillWidth: true
+                        text: finding.trace || ""
+                        wrapMode: Text.Wrap
+                        color: Theme.text
+                        font.family: "Consolas"
+                        font.pixelSize: 12
+                    }
                     SectionTitle { text: "How to fix" }
                     Label { Layout.fillWidth: true; text: finding.recommendation || ""; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: 13; lineHeight: 1.15 }
 

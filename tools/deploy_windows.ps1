@@ -9,7 +9,15 @@
      tools\llama-cuda|vulkan|cpu local AI engine builds (app picks one for the GPU at runtime)
   Optionally compiles an installer with Inno Setup (installer\WalletChecker.iss).
 
+  This script never touches the network: it only runs qmake, mingw32-make, windeployqt and copies
+  files, so it works on a PC with no internet connection. Prepare tools\ and models\ beforehand with
+  fetch_tools.ps1 -Bundle on any online PC and extract the bundle into the repository folder.
+
 .EXAMPLE
+  # once, on an online PC: download tools + models and pack them (copy the .tar to the offline PC)
+  .\tools\fetch_tools.ps1 -Bundle
+  # on the offline PC, in the repository folder:
+  tar -xf walletchecker-offline-bundle.tar
   # once: download tools + models (needs internet)
   .\tools\fetch_tools.ps1
   # build + package
@@ -25,6 +33,20 @@ param(
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot\..").Path
 $env:PATH = "$QtDir\bin;" + $(if ($MinGWDir) { "$MinGWDir\bin;" } else { "" }) + $env:PATH
+
+# ------------------------------------------------------------------ offline pre-flight check
+Write-Host "Offline bundle check:"
+$have = @{
+    "tools\jre (Java for jadx)"   = Test-Path (Join-Path $root "tools\jre\bin\java.exe")
+    "tools\jadx (APK decompiler)" = [bool](Get-ChildItem (Join-Path $root "tools\jadx") -Recurse -Filter "jadx-*.jar" -ErrorAction SilentlyContinue)
+    "tools\llama-* (AI engine)"   = [bool](Get-ChildItem (Join-Path $root "tools") -Recurse -Filter "llama-server.exe" -ErrorAction SilentlyContinue)
+    "models\*.gguf (AI model)"    = [bool](Get-ChildItem (Join-Path $root "models") -Filter "*.gguf" -ErrorAction SilentlyContinue)
+}
+foreach ($k in $have.Keys) { Write-Host ("  {0,-30} {1}" -f $k, $(if ($have[$k]) { "OK" } else { "MISSING" })) }
+if ($have.Values -contains $false) {
+    Write-Warning ("Some offline components are missing. Run tools\fetch_tools.ps1 -Bundle on an online PC, copy " +
+                   "walletchecker-offline-bundle.tar here and run: tar -xf walletchecker-offline-bundle.tar")
+}
 
 $qmake = Join-Path $QtDir "bin\qmake.exe"
 if (-not (Test-Path $qmake)) { throw "qmake.exe not found in $QtDir\bin" }

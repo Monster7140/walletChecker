@@ -17,6 +17,10 @@
   12 GB+ GPUs with 24 GB+ RAM) plus the 7B fallback for weaker PCs.
 .PARAMETER Backends
   llama.cpp builds to bundle: any of cuda, vulkan, cpu. Default: all three (the app picks at runtime).
+.PARAMETER Bundle
+  Also pack tools\ and models\ into one file, walletchecker-offline-bundle.tar, to copy to the offline
+  build PC (USB disk). Uses the tar.exe built into Windows 10/11, which handles the multi-GB model files.
+  On the offline PC:  tar -xf walletchecker-offline-bundle.tar -C <repository folder>
 #>
 param(
     [string]$Destination = (Resolve-Path "$PSScriptRoot\..").Path,
@@ -24,7 +28,8 @@ param(
     [string]$Backends = "cuda,vulkan,cpu",
     [string]$JadxVersion = "1.5.3",
     [int]$JavaMajor = 17,
-    [switch]$SkipModels
+    [switch]$SkipModels,
+    [switch]$Bundle
 )
 
 $ErrorActionPreference = "Stop"
@@ -120,6 +125,23 @@ if ($SkipModels) { Write-Host "  skipped" } else {
         Write-Host "  $($m.name) ($($m.sizeGb) GB)"
         Get-File $m.url $out
     }
+}
+
+if ($Bundle) {
+    Write-Host "`nPacking offline bundle"
+    $tar = Join-Path $Destination "walletchecker-offline-bundle.tar"
+    $items = @()
+    foreach ($t in @("jre", "jadx", "llama-cuda", "llama-vulkan", "llama-cpu")) {
+        if (Test-Path (Join-Path $tools $t)) { $items += "tools/$t" }
+    }
+    Get-ChildItem $modelsDir -Filter *.gguf -ErrorAction SilentlyContinue | ForEach-Object { $items += "models/$($_.Name)" }
+    Push-Location $Destination
+    & tar.exe -cf $tar @items
+    $rc = $LASTEXITCODE
+    Pop-Location
+    if ($rc -ne 0) { throw "tar failed" }
+    Write-Host "  $tar  ($([math]::Round((Get-Item $tar).Length / 1GB, 1)) GB)"
+    Write-Host "  copy it to the offline PC and run there:  tar -xf walletchecker-offline-bundle.tar -C <repository folder>"
 }
 
 Write-Host "`nDone. WalletChecker can now run completely offline from $Destination"

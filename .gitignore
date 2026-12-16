@@ -12,3 +12,4 @@ qrc_*
 /models/*.gguf
 /dist/
 *.orig
+walletchecker-offline-bundle.tar

@@ -22,6 +22,13 @@ EXPECTED_VULN = {
     "MAN-DEBUGGABLE", "MAN-ALLOW-BACKUP", "MAN-CLEARTEXT", "MAN-EXPORTED-PROVIDER", "MAN-EXPORTED-RECEIVER",
     "MAN-DEEPLINK", "MAN-EXPORTED-MISSING", "MAN-WEAK-PERMISSION", "MAN-PERM-READ_SMS", "MAN-NO-NSC",
 }
+# (rule, file suffix, line) that the data-flow engine must report with a trace
+EXPECTED_FLOWS = [
+    ("WEB-LOADURL-INTENT", "DeepLinkActivity.java", 20),
+    ("IPC-INTENT-REDIRECT", "DeepLinkActivity.java", 24),
+    ("IPC-SENSITIVE-BROADCAST", "DeepLinkActivity.java", 33),
+    ("STORE-SQL-INJECTION", "ReceiptStore.java", 16),       # tainted in DeepLinkActivity, sunk here
+]
 # (rule, file suffix, line) that must NOT be reported
 MUST_NOT = [
     ("LOG-SENSITIVE", "CryptoUtil.java", 37),            # commented-out code
@@ -46,6 +53,10 @@ def main():
     got = {f["ruleId"] for f in vuln}
     for rid in sorted(EXPECTED_VULN - got):
         failures.append(f"vulnpay: expected rule {rid} did not fire")
+    for rid, suffix, line in EXPECTED_FLOWS:
+        if not any(f["ruleId"] == rid and f["relPath"].endswith(suffix) and f["line"] == line and f.get("trace")
+                   for f in vuln):
+            failures.append(f"vulnpay: data flow {rid} at {suffix}:{line} not reported with a trace")
     for rid, suffix, line in MUST_NOT:
         for f in vuln:
             if f["ruleId"] == rid and f["relPath"].endswith(suffix) and f["line"] == line:
@@ -56,7 +67,8 @@ def main():
         if f["severity"] <= 2:
             failures.append(f"safepay: false positive {f['ruleId']} {f['relPath']}:{f['line']}  {f['snippet'].strip()}")
 
-    print(f"vulnpay: {len(vuln)} findings, {len(got & EXPECTED_VULN)}/{len(EXPECTED_VULN)} expected rules hit")
+    print(f"vulnpay: {len(vuln)} findings, {len(got & EXPECTED_VULN)}/{len(EXPECTED_VULN)} expected rules hit, "
+          f"{len(EXPECTED_FLOWS)} data flows checked")
     print(f"safepay: {len(safe)} findings")
     if failures:
         print("\nFAILED:\n  " + "\n  ".join(failures))

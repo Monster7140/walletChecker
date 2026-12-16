@@ -1,0 +1,1441 @@
+{
+ "ovaa": {
+  "repo": "https://github.com/oversecured/ovaa",
+  "commit": "78e4de814c9117bca77221620659b90010281509",
+  "source": "README.md 'List of vulnerabilities' (48 items)",
+  "items": [
+   {
+    "id": "1",
+    "title": "Arbitrary login_url via deep link",
+    "files": [
+     "LoginUtils.java",
+     "DeeplinkActivity.java"
+    ],
+    "rules": [
+     "IPC-UNTRUSTED-PREFS-WRITE"
+    ]
+   },
+   {
+    "id": "2",
+    "title": "URI-permission grant forwarding via setResult",
+    "files": [
+     "DeeplinkActivity.java"
+    ],
+    "rules": [
+     "IPC-RESULT-FORWARD"
+    ]
+   },
+   {
+    "id": "3",
+    "title": "redirect_intent in LoginActivity",
+    "files": [
+     "LoginActivity.java"
+    ],
+    "rules": [
+     "IPC-INTENT-REDIRECT"
+    ]
+   },
+   {
+    "id": "4",
+    "title": "Intent redirection in QuickActionActivity (forward_intent, parseUri)",
+    "files": [
+     "NavigationManager.java"
+    ],
+    "rules": [
+     "IPC-INTENT-REDIRECT"
+    ]
+   },
+   {
+    "id": "5",
+    "title": "Attacker-configured component launch",
+    "files": [
+     "NavigationManager.java"
+    ],
+    "rules": [
+     "IPC-UNTRUSTED-INTENT-TARGET"
+    ]
+   },
+   {
+    "id": "6",
+    "title": "Attacker-named Fragment",
+    "files": [
+     "NavigationManager.java"
+    ],
+    "rules": [
+     "IPC-UNTRUSTED-CODE-LOAD"
+    ]
+   },
+   {
+    "id": "7",
+    "title": "grantUriPermission and mutable PendingIntents",
+    "files": [
+     "NavigationManager.java"
+    ],
+    "rules": [
+     "IPC-CONFUSED-DEPUTY",
+     "IPC-PENDINGINTENT-MUTABLE"
+    ]
+   },
+   {
+    "id": "8",
+    "title": "Deep-link redirection with startsWith caller check",
+    "files": [
+     "DeeplinkRedirectActivity.java"
+    ],
+    "rules": [
+     "IPC-UNTRUSTED-INTENT-TARGET",
+     "WEB-WEAK-HOST-CHECK"
+    ]
+   },
+   {
+    "id": "9",
+    "title": "Weak host validation for webview deep link",
+    "files": [
+     "DeeplinkActivity.java"
+    ],
+    "rules": [
+     "WEB-WEAK-HOST-CHECK"
+    ]
+   },
+   {
+    "id": "10",
+    "title": "WebViewActivity opens arbitrary URLs with file access from file URLs",
+    "files": [
+     "WebViewActivity.java"
+    ],
+    "rules": [
+     "WEB-LOADURL-INTENT",
+     "WEB-FILE-ACCESS"
+    ]
+   },
+   {
+    "id": "11",
+    "title": "Insecure WebView settings in HelpCenterActivity",
+    "files": [
+     "HelpCenterActivity.java"
+    ],
+    "rules": [
+     "WEB-FILE-ACCESS",
+     "WEB-ALLOW-FILE-ACCESS",
+     "WEB-MIXED-CONTENT",
+     "WEB-DEBUGGING"
+    ]
+   },
+   {
+    "id": "12",
+    "title": "JavaScript interface exposing file reads / password",
+    "files": [
+     "HelpCenterActivity.java"
+    ],
+    "rules": [
+     "WEB-JS-INTERFACE"
+    ]
+   },
+   {
+    "id": "13",
+    "title": "XSS / HTML injection via loadData, evaluateJavascript, javascript: URL",
+    "files": [
+     "HelpCenterActivity.java"
+    ],
+    "rules": [
+     "WEB-LOADURL-INTENT"
+    ]
+   },
+   {
+    "id": "14",
+    "title": "File theft via shouldInterceptRequest",
+    "files": [
+     "HelpCenterActivity.java"
+    ],
+    "rules": [
+     "STORE-PATH-TRAVERSAL"
+    ]
+   },
+   {
+    "id": "15",
+    "title": "Attacker-controlled cookies and geolocation grants",
+    "files": [
+     "HelpCenterActivity.java"
+    ],
+    "rules": [
+     "IPC-CONFUSED-DEPUTY"
+    ]
+   },
+   {
+    "id": "16",
+    "title": "File theft via ACTION_PICK result copied to exported provider",
+    "files": [
+     "FileUtils.java",
+     "MainActivity.java"
+    ],
+    "rules": [
+     "STORE-UNTRUSTED-URI-READ"
+    ]
+   },
+   {
+    "id": "17",
+    "title": "Path traversal in SharedDocsProvider",
+    "files": [
+     "SharedDocsProvider.java"
+    ],
+    "rules": [
+     "STORE-PATH-TRAVERSAL"
+    ]
+   },
+   {
+    "id": "18",
+    "title": "Copy/overwrite/delete attacker paths in FileAccessActivity",
+    "files": [
+     "FileAccessActivity.java"
+    ],
+    "rules": [
+     "STORE-PATH-TRAVERSAL"
+    ]
+   },
+   {
+    "id": "19",
+    "title": "World-readable/writable modes on attacker paths",
+    "files": [
+     "FileAccessActivity.java",
+     "ExtensionsActivity.java"
+    ],
+    "rules": [
+     "STORE-WORLD-READABLE"
+    ]
+   },
+   {
+    "id": "20",
+    "title": "Theft of activity-result file in ReturnPhotoActivity",
+    "files": [
+     "ReturnPhotoActivity.java"
+    ],
+    "rules": [
+     "STORE-UNTRUSTED-URI-READ",
+     "IPC-RESULT-FORWARD"
+    ]
+   },
+   {
+    "id": "21",
+    "title": "SharedFilesProvider: credentials, unvalidated path segment, delete by selection",
+    "files": [
+     "SharedFilesProvider.java",
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "STORE-PATH-TRAVERSAL"
+    ]
+   },
+   {
+    "id": "22",
+    "title": "MediaStore image theft and exfiltration in PhotoUploadActivity",
+    "files": [
+     "PhotoUploadActivity.java"
+    ],
+    "rules": [
+     "STORE-PATH-TRAVERSAL",
+     "STORE-UNTRUSTED-URI-READ"
+    ]
+   },
+   {
+    "id": "23",
+    "title": "media_uri read and written to attacker destination",
+    "files": [
+     "PhotoUploadActivity.java"
+    ],
+    "rules": [
+     "STORE-UNTRUSTED-URI-READ"
+    ]
+   },
+   {
+    "id": "24",
+    "title": "Credentials in implicit CART_SYNC broadcast",
+    "files": [
+     "MainActivity.java"
+    ],
+    "rules": [
+     "IPC-SENSITIVE-BROADCAST"
+    ]
+   },
+   {
+    "id": "25",
+    "title": "Implicit activity launch with token in URL",
+    "files": [
+     "MainActivity.java"
+    ],
+    "rules": [
+     "NET-TOKEN-IN-URL"
+    ]
+   },
+   {
+    "id": "26",
+    "title": "Log access via DiagnosticsService; credentials logged in LoginActivity",
+    "files": [
+     "DiagnosticsService.java",
+     "LoginActivity.java"
+    ],
+    "rules": [
+     "LOG-SENSITIVE",
+     "IPC-RUNTIME-EXEC",
+     "STORE-PATH-TRAVERSAL"
+    ]
+   },
+   {
+    "id": "27",
+    "title": "ShareOrderActivity leaks via intents, clipboard, SMS, logs, result",
+    "files": [
+     "ShareOrderActivity.java"
+    ],
+    "rules": [
+     "IPC-SENSITIVE-BROADCAST",
+     "IPC-SENSITIVE-SMS",
+     "STORE-CLIPBOARD",
+     "LOG-SENSITIVE"
+    ]
+   },
+   {
+    "id": "28",
+    "title": "Insecure Bluetooth socket / NFC in ConnectivityActivity",
+    "files": [
+     "ConnectivityActivity.java"
+    ],
+    "rules": [
+     "NET-INSECURE-BLUETOOTH"
+    ]
+   },
+   {
+    "id": "29",
+    "title": "AIDL CredentialsService hands out password and reads files",
+    "files": [
+     "CredentialsService.java",
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "STORE-PATH-TRAVERSAL",
+     "MAN-EXPORTED-SERVICE"
+    ]
+   },
+   {
+    "id": "30",
+    "title": "CacheCleanupTask deserialization deletes files",
+    "files": [
+     "CacheCleanupTask.java"
+    ],
+    "rules": [
+     "IPC-UNSAFE-DESERIALIZATION",
+     "STORE-PATH-TRAVERSAL"
+    ]
+   },
+   {
+    "id": "31",
+    "title": "JsonState Parcelable class loading",
+    "files": [
+     "JsonState.java"
+    ],
+    "rules": [
+     "IPC-UNTRUSTED-CODE-LOAD"
+    ]
+   },
+   {
+    "id": "32",
+    "title": "MemoryState finalize frees attacker pointer",
+    "files": [
+     "MemoryState.java"
+    ],
+    "rules": [
+     "IPC-SERIALIZABLE-GADGET"
+    ]
+   },
+   {
+    "id": "33",
+    "title": "AutoLoadSerializable readObject uploads a file",
+    "files": [
+     "AutoLoadSerializable.java"
+    ],
+    "rules": [
+     "IPC-UNSAFE-DESERIALIZATION"
+    ]
+   },
+   {
+    "id": "34",
+    "title": "PromoCodeReceiver deserialization, forwarding, exported receiver",
+    "files": [
+     "PromoCodeReceiver.java"
+    ],
+    "rules": [
+     "IPC-UNSAFE-DESERIALIZATION",
+     "IPC-INTENT-REDIRECT"
+    ]
+   },
+   {
+    "id": "35",
+    "title": "Code from third-party packages in OversecuredApplication",
+    "files": [
+     "OversecuredApplication.java"
+    ],
+    "rules": [
+     "IPC-FOREIGN-PACKAGE-CODE"
+    ]
+   },
+   {
+    "id": "36",
+    "title": "DEX loaded from writable location",
+    "files": [
+     "OversecuredApplication.java"
+    ],
+    "rules": [
+     "IPC-DYNAMIC-CODE"
+    ]
+   },
+   {
+    "id": "37",
+    "title": "DEX/native loading from attacker paths in ExtensionsActivity",
+    "files": [
+     "ExtensionsActivity.java"
+    ],
+    "rules": [
+     "IPC-UNTRUSTED-CODE-LOAD"
+    ]
+   },
+   {
+    "id": "38",
+    "title": "Reflection with names from extras",
+    "files": [
+     "ExtensionsActivity.java"
+    ],
+    "rules": [
+     "IPC-CONFUSED-DEPUTY"
+    ]
+   },
+   {
+    "id": "39",
+    "title": "OS command injection (Runtime.exec, ProcessBuilder)",
+    "files": [
+     "ExtensionsActivity.java"
+    ],
+    "rules": [
+     "IPC-COMMAND-INJECTION"
+    ]
+   },
+   {
+    "id": "40",
+    "title": "Hard-coded AES key in TokenCipher",
+    "files": [
+     "TokenCipher.java"
+    ],
+    "rules": [
+     "CRYPTO-HARDCODED-KEY"
+    ]
+   },
+   {
+    "id": "41",
+    "title": "Trust-all TrustManager, always-true HostnameVerifier, weak TLS",
+    "files": [
+     "StoreApiActivity.java"
+    ],
+    "rules": [
+     "NET-TRUST-ALL-CERTS",
+     "NET-HOSTNAME-VERIFIER",
+     "NET-WEAK-TLS"
+    ]
+   },
+   {
+    "id": "42",
+    "title": "Bypassable host checks and attacker cache path",
+    "files": [
+     "StoreApiActivity.java"
+    ],
+    "rules": [
+     "WEB-WEAK-HOST-CHECK",
+     "STORE-PATH-TRAVERSAL"
+    ]
+   },
+   {
+    "id": "43",
+    "title": "SQL injection via rawQuery, execSQL, query selection",
+    "files": [
+     "StorageActivity.java"
+    ],
+    "rules": [
+     "STORE-SQL-INJECTION",
+     "STORE-PROVIDER-SQLI"
+    ]
+   },
+   {
+    "id": "44",
+    "title": "Session fixation / preference theft in StorageActivity",
+    "files": [
+     "StorageActivity.java",
+     "LoginUtils.java"
+    ],
+    "rules": [
+     "IPC-UNTRUSTED-PREFS-WRITE",
+     "STORE-PATH-TRAVERSAL",
+     "IPC-RESULT-FORWARD"
+    ]
+   },
+   {
+    "id": "45",
+    "title": "Device control with attacker values (settings, wallpaper, install, call, mic)",
+    "files": [
+     "DeviceControlActivity.java"
+    ],
+    "rules": [
+     "IPC-CONFUSED-DEPUTY",
+     "IPC-UNTRUSTED-INTENT-TARGET"
+    ]
+   },
+   {
+    "id": "46",
+    "title": "Local web server serving files",
+    "files": [
+     "DeviceControlActivity.java"
+    ],
+    "rules": [
+     "NET-LOCAL-SERVER"
+    ]
+   },
+   {
+    "id": "47",
+    "title": "Hard-coded credentials in test_url",
+    "files": [
+     "strings.xml"
+    ],
+    "rules": [
+     "SECRET-URL-CREDENTIALS"
+    ]
+   },
+   {
+    "id": "48",
+    "title": "Manifest: debuggable, allowBackup, cleartext, weak permissions, secret code, exported components",
+    "files": [
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "MAN-DEBUGGABLE",
+     "MAN-ALLOW-BACKUP",
+     "MAN-CLEARTEXT",
+     "MAN-CUSTOM-PERM-LEVEL",
+     "MAN-SECRET-CODE"
+    ]
+   }
+  ],
+  "outOfScope": []
+ },
+ "Android-InsecureBankv2": {
+  "repo": "https://github.com/dineshshetty/Android-InsecureBankv2",
+  "commit": "3c8cc3a3ce45ed56d0f58f236b541b41f992e51f",
+  "source": "README.markdown vulnerability list",
+  "items": [
+   {
+    "id": "broadcast",
+    "title": "Flawed broadcast receiver (exported, sends SMS)",
+    "files": [
+     "AndroidManifest.xml",
+     "MyBroadCastReceiver.java"
+    ],
+    "rules": [
+     "MAN-EXPORTED-RECEIVER",
+     "IPC-SENSITIVE-SMS"
+    ]
+   },
+   {
+    "id": "intent-sniff",
+    "title": "Intent sniffing: password in implicit broadcast",
+    "files": [
+     "ChangePassword.java"
+    ],
+    "rules": [
+     "IPC-SENSITIVE-BROADCAST",
+     "IPC-IMPLICIT-BROADCAST"
+    ]
+   },
+   {
+    "id": "activities",
+    "title": "Vulnerable exported activities (PostLogin, DoTransfer ...)",
+    "files": [
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "MAN-EXPORTED-ACTIVITY"
+    ]
+   },
+   {
+    "id": "provider",
+    "title": "Insecure content provider access",
+    "files": [
+     "AndroidManifest.xml",
+     "TrackUserContentProvider.java"
+    ],
+    "rules": [
+     "MAN-EXPORTED-PROVIDER",
+     "STORE-PROVIDER-SQLI"
+    ]
+   },
+   {
+    "id": "sqli",
+    "title": "Local SQL injection in provider",
+    "files": [
+     "TrackUserContentProvider.java"
+    ],
+    "rules": [
+     "STORE-SQL-INJECTION",
+     "STORE-PROVIDER-SQLI"
+    ]
+   },
+   {
+    "id": "webview",
+    "title": "Insecure WebView (JS, file from sdcard)",
+    "files": [
+     "ViewStatement.java"
+    ],
+    "rules": [
+     "WEB-FILE-URL-RUNTIME",
+     "WEB-JS-ENABLED",
+     "WEB-LOADURL-INTENT"
+    ]
+   },
+   {
+    "id": "crypto-key",
+    "title": "Weak crypto: hard-coded AES key",
+    "files": [
+     "CryptoClass.java"
+    ],
+    "rules": [
+     "CRYPTO-HARDCODED-KEY"
+    ]
+   },
+   {
+    "id": "crypto-iv",
+    "title": "Weak crypto: zero IV",
+    "files": [
+     "CryptoClass.java"
+    ],
+    "rules": [
+     "CRYPTO-STATIC-IV"
+    ]
+   },
+   {
+    "id": "local-enc",
+    "title": "Local encryption issues: Base64 credentials in prefs",
+    "files": [
+     "DoLogin.java"
+    ],
+    "rules": [
+     "CRYPTO-BASE64-AS-ENCRYPTION",
+     "STORE-SENSITIVE-PREFS"
+    ]
+   },
+   {
+    "id": "logging",
+    "title": "Insecure logging of credentials",
+    "files": [
+     "DoLogin.java",
+     "ChangePassword.java",
+     "MyBroadCastReceiver.java"
+    ],
+    "rules": [
+     "LOG-SENSITIVE"
+    ]
+   },
+   {
+    "id": "keyboard",
+    "title": "Keyboard cache on password fields",
+    "files": [
+     ".xml"
+    ],
+    "rules": [
+     "PLAT-SENSITIVE-INPUT"
+    ]
+   },
+   {
+    "id": "backup",
+    "title": "Android backup vulnerability",
+    "files": [
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "MAN-ALLOW-BACKUP"
+    ]
+   },
+   {
+    "id": "sdcard",
+    "title": "Insecure SD card storage of statements",
+    "files": [
+     "DoTransfer.java",
+     "ViewStatement.java"
+    ],
+    "rules": [
+     "STORE-EXTERNAL"
+    ]
+   },
+   {
+    "id": "http",
+    "title": "Insecure HTTP connections",
+    "files": [
+     "DoLogin.java",
+     "ChangePassword.java",
+     "DoTransfer.java"
+    ],
+    "rules": [
+     "NET-CLEARTEXT-URL"
+    ]
+   },
+   {
+    "id": "backdoor",
+    "title": "Developer backdoor (devadmin)",
+    "files": [
+     "DoLogin.java"
+    ],
+    "rules": [
+     "AUTH-HARDCODED-CREDENTIAL"
+    ]
+   },
+   {
+    "id": "world-readable",
+    "title": "World-readable shared preferences",
+    "files": [
+     "MyBroadCastReceiver.java"
+    ],
+    "rules": [
+     "STORE-WORLD-READABLE"
+    ]
+   },
+   {
+    "id": "path",
+    "title": "Path traversal via uname extra",
+    "files": [
+     "ViewStatement.java"
+    ],
+    "rules": [
+     "STORE-PATH-TRAVERSAL"
+    ]
+   },
+   {
+    "id": "patching",
+    "title": "Application patching / tamper",
+    "files": [
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "RES-NO-TAMPER-CHECK",
+     "GRADLE-RELEASE-NOT-MINIFIED"
+    ]
+   },
+   {
+    "id": "hardcoded",
+    "title": "Hard-coded secrets in strings.xml",
+    "files": [
+     "strings.xml"
+    ],
+    "rules": [
+     "SECRET-STRINGS-XML"
+    ]
+   }
+  ],
+  "outOfScope": [
+   {
+    "id": "root",
+    "title": "Root detection and bypass",
+    "reason": "root check exists (weak but present); bypass is a runtime test"
+   },
+   {
+    "id": "emulator",
+    "title": "Emulator detection and bypass",
+    "reason": "runtime test"
+   },
+   {
+    "id": "memory",
+    "title": "Sensitive information in memory",
+    "reason": "needs heap analysis"
+   },
+   {
+    "id": "runtime",
+    "title": "Runtime manipulation",
+    "reason": "Frida/runtime test"
+   },
+   {
+    "id": "param",
+    "title": "Parameter manipulation",
+    "reason": "server-side (AndroLabServer)"
+   },
+   {
+    "id": "enum",
+    "title": "Username enumeration",
+    "reason": "server-side"
+   },
+   {
+    "id": "change-pw",
+    "title": "Weak change password implementation",
+    "reason": "server-side logic"
+   },
+   {
+    "id": "debuggable",
+    "title": "Application debuggable",
+    "reason": "not set in this source tree (only in old APK build)"
+   },
+   {
+    "id": "pasteboard",
+    "title": "Android pasteboard",
+    "reason": "no clipboard code in this source version"
+   },
+   {
+    "id": "prng",
+    "title": "Weak pseudo-random",
+    "reason": "no Random usage in this source version"
+   },
+   {
+    "id": "dos",
+    "title": "Intent-based DoS (SMS)",
+    "reason": "crash on null extra; generic robustness"
+   },
+   {
+    "id": "lockscreen",
+    "title": "Lock screen bypass",
+    "reason": "runtime"
+   },
+   {
+    "id": "location",
+    "title": "Location spoofing",
+    "reason": "runtime"
+   },
+   {
+    "id": "deadcode",
+    "title": "Dead code",
+    "reason": "not a security finding"
+   }
+  ]
+ },
+ "diva-android": {
+  "repo": "https://github.com/payatu/diva-android",
+  "commit": "2bb63b531ba66c22563ac0911973389e2a0cb723",
+  "source": "README.md 13 challenges",
+  "items": [
+   {
+    "id": "1",
+    "title": "Insecure logging of credit card",
+    "files": [
+     "LogActivity.java"
+    ],
+    "rules": [
+     "LOG-SENSITIVE"
+    ]
+   },
+   {
+    "id": "2",
+    "title": "Hard-coded key check",
+    "files": [
+     "HardcodeActivity.java"
+    ],
+    "rules": [
+     "AUTH-HARDCODED-CREDENTIAL"
+    ]
+   },
+   {
+    "id": "3",
+    "title": "Insecure storage 1: SharedPreferences",
+    "files": [
+     "InsecureDataStorage1Activity.java"
+    ],
+    "rules": [
+     "STORE-SENSITIVE-PREFS"
+    ]
+   },
+   {
+    "id": "4",
+    "title": "Insecure storage 2: SQLite",
+    "files": [
+     "InsecureDataStorage2Activity.java"
+    ],
+    "rules": [
+     "STORE-SENSITIVE-SQLITE"
+    ]
+   },
+   {
+    "id": "5",
+    "title": "Insecure storage 3: temp file",
+    "files": [
+     "InsecureDataStorage3Activity.java"
+    ],
+    "rules": [
+     "STORE-SENSITIVE-FILE"
+    ]
+   },
+   {
+    "id": "6",
+    "title": "Insecure storage 4: external storage",
+    "files": [
+     "InsecureDataStorage4Activity.java"
+    ],
+    "rules": [
+     "STORE-EXTERNAL",
+     "STORE-SENSITIVE-FILE"
+    ]
+   },
+   {
+    "id": "7",
+    "title": "Input validation 1: SQL injection",
+    "files": [
+     "SQLInjectionActivity.java"
+    ],
+    "rules": [
+     "STORE-SQL-INJECTION"
+    ]
+   },
+   {
+    "id": "8",
+    "title": "Input validation 2: WebView loads any URI",
+    "files": [
+     "InputValidation2URISchemeActivity.java"
+    ],
+    "rules": [
+     "WEB-LOADURL-INTENT"
+    ]
+   },
+   {
+    "id": "9",
+    "title": "Access control 1: exported activity",
+    "files": [
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "MAN-EXPORTED-ACTIVITY"
+    ]
+   },
+   {
+    "id": "10",
+    "title": "Access control 2: exported activity with extra check",
+    "files": [
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "MAN-EXPORTED-ACTIVITY"
+    ]
+   },
+   {
+    "id": "11",
+    "title": "Access control 3: exported NotesProvider",
+    "files": [
+     "AndroidManifest.xml",
+     "NotesProvider.java"
+    ],
+    "rules": [
+     "MAN-EXPORTED-PROVIDER",
+     "STORE-PROVIDER-SQLI"
+    ]
+   },
+   {
+    "id": "12",
+    "title": "Hard-coding 2: secret in native library",
+    "files": [
+     "divajni.c"
+    ],
+    "rules": [
+     "NATIVE-HARDCODED-SECRET"
+    ]
+   },
+   {
+    "id": "13",
+    "title": "Input validation 3: native buffer overflow",
+    "files": [
+     "divajni.c"
+    ],
+    "rules": [
+     "NATIVE-UNSAFE-FUNCTION"
+    ]
+   }
+  ],
+  "outOfScope": []
+ },
+ "allsafe-android": {
+  "repo": "https://github.com/t0thkr1s/allsafe-android",
+  "commit": "c7329155cbbd0a2079a48bbfcaa23a6666899ee9",
+  "source": "README.md challenges + challenge sources",
+  "items": [
+   {
+    "id": "logging",
+    "title": "Insecure logging",
+    "files": [
+     "InsecureLogging.java"
+    ],
+    "rules": [
+     "LOG-SENSITIVE"
+    ]
+   },
+   {
+    "id": "hardcoded",
+    "title": "Hard-coded credentials (SOAP body, dev_env URL)",
+    "files": [
+     "HardcodedCredentials.kt",
+     "strings.xml"
+    ],
+    "rules": [
+     "SECRET-HARDCODED",
+     "SECRET-URL-CREDENTIALS"
+    ]
+   },
+   {
+    "id": "ace",
+    "title": "Arbitrary code execution via third-party package context",
+    "files": [
+     "ArbitraryCodeExecution.kt"
+    ],
+    "rules": [
+     "IPC-FOREIGN-PACKAGE-CODE"
+    ]
+   },
+   {
+    "id": "broadcast",
+    "title": "Insecure broadcast receiver",
+    "files": [
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "MAN-EXPORTED-RECEIVER"
+    ]
+   },
+   {
+    "id": "deeplink",
+    "title": "Deep link with secret key in resources",
+    "files": [
+     "AndroidManifest.xml",
+     "strings.xml"
+    ],
+    "rules": [
+     "MAN-DEEPLINK",
+     "SECRET-STRINGS-XML"
+    ]
+   },
+   {
+    "id": "sqli",
+    "title": "SQL injection",
+    "files": [
+     "SQLInjection.kt"
+    ],
+    "rules": [
+     "STORE-SQL-INJECTION"
+    ]
+   },
+   {
+    "id": "webview",
+    "title": "Vulnerable WebView",
+    "files": [
+     "VulnerableWebView.java"
+    ],
+    "rules": [
+     "WEB-LOADURL-INTENT",
+     "WEB-ALLOW-FILE-ACCESS"
+    ]
+   },
+   {
+    "id": "native",
+    "title": "Native library password",
+    "files": [
+     "native_library.cpp"
+    ],
+    "rules": [
+     "NATIVE-HARDCODED-SECRET"
+    ]
+   },
+   {
+    "id": "prefs",
+    "title": "Insecure shared preferences",
+    "files": [
+     "InsecureSharedPreferences.java"
+    ],
+    "rules": [
+     "STORE-SENSITIVE-PREFS"
+    ]
+   },
+   {
+    "id": "provider",
+    "title": "Insecure content provider",
+    "files": [
+     "AndroidManifest.xml",
+     "DataProvider.java"
+    ],
+    "rules": [
+     "MAN-EXPORTED-PROVIDER",
+     "STORE-PROVIDER-SQLI"
+    ]
+   },
+   {
+    "id": "service",
+    "title": "Insecure exported service (recorder)",
+    "files": [
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "MAN-EXPORTED-SERVICE"
+    ]
+   },
+   {
+    "id": "crypto",
+    "title": "Weak cryptography (hard-coded key, ECB, MD5)",
+    "files": [
+     "WeakCryptography.java"
+    ],
+    "rules": [
+     "CRYPTO-HARDCODED-KEY",
+     "CRYPTO-ECB-MODE",
+     "CRYPTO-WEAK-HASH"
+    ]
+   },
+   {
+    "id": "serialization",
+    "title": "Object deserialization",
+    "files": [
+     "ObjectSerialization.java"
+    ],
+    "rules": [
+     "IPC-UNSAFE-DESERIALIZATION"
+    ]
+   },
+   {
+    "id": "pin",
+    "title": "PIN bypass: hard-coded PIN",
+    "files": [
+     "PinBypass.kt"
+    ],
+    "rules": [
+     "AUTH-HARDCODED-CREDENTIAL"
+    ]
+   },
+   {
+    "id": "proxy",
+    "title": "Intent redirection in ProxyActivity",
+    "files": [
+     "ProxyActivity.java"
+    ],
+    "rules": [
+     "IPC-INTENT-REDIRECT"
+    ]
+   },
+   {
+    "id": "debuggable",
+    "title": "Debuggable application",
+    "files": [
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "MAN-DEBUGGABLE"
+    ]
+   }
+  ],
+  "outOfScope": [
+   {
+    "id": "root",
+    "title": "Root detection bypass",
+    "reason": "detection is present; bypass is a runtime (Frida) task"
+   },
+   {
+    "id": "flag-secure",
+    "title": "Secure flag bypass",
+    "reason": "FLAG_SECURE is set; bypass is runtime"
+   },
+   {
+    "id": "pinning",
+    "title": "Certificate pinning bypass",
+    "reason": "pinning is present; bypass is runtime"
+   },
+   {
+    "id": "smali",
+    "title": "Smali patching",
+    "reason": "binary patching exercise"
+   },
+   {
+    "id": "firebase",
+    "title": "Open Firebase database",
+    "reason": "server-side rules, not in the APK source"
+   }
+  ]
+ },
+ "sieve": {
+  "repo": "https://github.com/WithSecureLabs/sieve",
+  "commit": "7e891c1571836917b8b015150d9d328f97be0c60",
+  "source": "well-known Sieve (drozer) vulnerabilities",
+  "items": [
+   {
+    "id": "provider-sqli",
+    "title": "SQL injection in exported DBContentProvider",
+    "files": [
+     "DBContentProvider.java"
+    ],
+    "rules": [
+     "STORE-PROVIDER-SQLI"
+    ]
+   },
+   {
+    "id": "provider-exported",
+    "title": "Exported content providers without permission",
+    "files": [
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "MAN-EXPORTED-PROVIDER"
+    ]
+   },
+   {
+    "id": "path",
+    "title": "Path traversal in FileBackupProvider",
+    "files": [
+     "FileBackupProvider.java"
+    ],
+    "rules": [
+     "STORE-PATH-TRAVERSAL"
+    ]
+   },
+   {
+    "id": "services",
+    "title": "Exported AuthService / CryptoService",
+    "files": [
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "MAN-EXPORTED-SERVICE"
+    ]
+   },
+   {
+    "id": "activity",
+    "title": "Exported PWList bypasses login",
+    "files": [
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "MAN-EXPORTED-ACTIVITY"
+    ]
+   },
+   {
+    "id": "debuggable",
+    "title": "Debuggable",
+    "files": [
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "MAN-DEBUGGABLE"
+    ]
+   },
+   {
+    "id": "logging",
+    "title": "Password / PIN logged",
+    "files": [
+     "MainLoginActivity.java",
+     "ShortLoginActivity.java"
+    ],
+    "rules": [
+     "LOG-SENSITIVE"
+    ]
+   },
+   {
+    "id": "plain-db",
+    "title": "Master password stored in plain database",
+    "files": [
+     "SettingsActivity.java"
+    ],
+    "rules": [
+     "STORE-SENSITIVE-SQLITE"
+    ]
+   },
+   {
+    "id": "tls",
+    "title": "Trust-all TLS in network backup",
+    "files": [
+     "NetBackupHandler.java"
+    ],
+    "rules": [
+     "NET-TRUST-ALL-CERTS"
+    ]
+   }
+  ],
+  "outOfScope": []
+ },
+ "MASTG-Hacking-Playground": {
+  "repo": "https://github.com/OWASP/MASTG-Hacking-Playground",
+  "commit": "db219a1011e6735cf0c6c08ba929a27ef40e1873",
+  "source": "OMTG_* test activities (Java app) and Kotlin app",
+  "items": [
+   {
+    "id": "prefs",
+    "title": "OMTG_DATAST_001 SharedPreferences (world readable, plain)",
+    "files": [
+     "OMTG_DATAST_001_SharedPreferences.java"
+    ],
+    "rules": [
+     "STORE-SENSITIVE-PREFS",
+     "STORE-WORLD-READABLE"
+    ]
+   },
+   {
+    "id": "sqlite",
+    "title": "OMTG_DATAST_001 SQLite not encrypted",
+    "files": [
+     "OMTG_DATAST_001_SQLite_Not_Encrypted.java"
+    ],
+    "rules": [
+     "STORE-SENSITIVE-SQLITE"
+    ]
+   },
+   {
+    "id": "external",
+    "title": "OMTG_DATAST_001 external storage",
+    "files": [
+     "OMTG_DATAST_001_ExternalStorage.java"
+    ],
+    "rules": [
+     "STORE-EXTERNAL",
+     "SECRET-HARDCODED"
+    ]
+   },
+   {
+    "id": "bad-enc",
+    "title": "OMTG_DATAST_001 bad (XOR) encryption",
+    "files": [
+     "OMTG_DATAST_001_BadEncryption.java"
+    ],
+    "rules": [
+     "CRYPTO-XOR-ENCRYPTION"
+    ]
+   },
+   {
+    "id": "keystore",
+    "title": "OMTG_DATAST_001 KeyStore: RSA/ECB without OAEP, key logged",
+    "files": [
+     "OMTG_DATAST_001_KeyStore.java"
+    ],
+    "rules": [
+     "CRYPTO-RSA-NO-OAEP",
+     "CRYPTO-ECB-MODE",
+     "LOG-SENSITIVE"
+    ]
+   },
+   {
+    "id": "logging",
+    "title": "OMTG_DATAST_002 logging",
+    "files": [
+     "OMTG_DATAST_002_Logging.java"
+    ],
+    "rules": [
+     "LOG-SENSITIVE"
+    ]
+   },
+   {
+    "id": "keyboard",
+    "title": "OMTG_DATAST_005 keyboard cache",
+    "files": [
+     ".xml"
+    ],
+    "rules": [
+     "PLAT-SENSITIVE-INPUT"
+    ]
+   },
+   {
+    "id": "sqli",
+    "title": "OMTG_CODING_003 SQL injection",
+    "files": [
+     "OMTG_CODING_003_SQL_Injection.java"
+    ],
+    "rules": [
+     "STORE-SQL-INJECTION"
+    ]
+   },
+   {
+    "id": "provider-sqli",
+    "title": "OMTG_CODING_003 provider SQL injection",
+    "files": [
+     "OMTG_CODING_003_SQL_Injection_Content_Provider_Implementation.java"
+    ],
+    "rules": [
+     "STORE-PROVIDER-SQLI"
+    ]
+   },
+   {
+    "id": "code-inj",
+    "title": "OMTG_CODING_004 code injection from external storage",
+    "files": [
+     "OMTG_CODING_004_Code_Injection.java"
+    ],
+    "rules": [
+     "IPC-DYNAMIC-CODE",
+     "STORE-EXTERNAL"
+    ]
+   },
+   {
+    "id": "webview-local",
+    "title": "OMTG_ENV_005 WebView local file access + JS bridge",
+    "files": [
+     "OMTG_ENV_005_WebView_Local.java"
+    ],
+    "rules": [
+     "WEB-FILE-ACCESS",
+     "WEB-JS-INTERFACE"
+    ]
+   },
+   {
+    "id": "webview-remote",
+    "title": "OMTG_ENV_005 WebView remote + JS bridge",
+    "files": [
+     "OMTG_ENV_005_WebView_Remote.java"
+    ],
+    "rules": [
+     "WEB-JS-INTERFACE"
+    ]
+   },
+   {
+    "id": "kt-cleartext",
+    "title": "Kotlin app cleartext HTTP",
+    "files": [
+     "MainActivity.kt",
+     "RegisterActivity.kt",
+     "AndroidManifest.xml"
+    ],
+    "rules": [
+     "NET-CLEARTEXT-URL",
+     "MAN-CLEARTEXT"
+    ]
+   },
+   {
+    "id": "kt-token",
+    "title": "Kotlin app auth token logged and stored",
+    "files": [
+     "MainActivity.kt"
+    ],
+    "rules": [
+     "LOG-SENSITIVE",
+     "STORE-SENSITIVE-PREFS"
+    ]
+   },
+   {
+    "id": "kt-webview",
+    "title": "Kotlin app insecure WebView + JS interface",
+    "files": [
+     "InsecureWebViewActivity.kt"
+    ],
+    "rules": [
+     "WEB-FILE-ACCESS",
+     "WEB-JS-INTERFACE"
+    ]
+   }
+  ],
+  "outOfScope": [
+   {
+    "id": "memory",
+    "title": "OMTG_DATAST_011 memory",
+    "reason": "heap analysis"
+   },
+   {
+    "id": "clipboard",
+    "title": "OMTG_DATAST_006 clipboard",
+    "reason": "the test only reads the clipboard of a normal EditText"
+   },
+   {
+    "id": "3rd-party",
+    "title": "OMTG_DATAST_004 3rd-party sharing",
+    "reason": "behavioural"
+   },
+   {
+    "id": "pinning",
+    "title": "OMTG_NETW_004 pinning",
+    "reason": "pinning is implemented (positive example)"
+   }
+  ]
+ }
+}

@@ -1,0 +1,227 @@
+{
+  "_about": "Manual verdicts for Security findings rated Medium or higher on real wallet apps. Key: 'RULE-ID path:line'. Reviewed against the pinned commits in ground_truth.json / fetch_corpus.sh.",
+  "bitcoin-wallet": {
+    "NET-TRUST-ALL-CERTS wallet/src/de/schildbach/wallet/ui/send/RequestWalletBalanceTask.java:398": {
+      "verdict": "TP",
+      "why": "empty checkServerTrusted in balance lookup"
+    },
+    "NET-NO-PINNING wallet/AndroidManifest.xml:61": {
+      "verdict": "TP",
+      "why": "no pinning anywhere in the project"
+    },
+    "NET-NSC-CLEARTEXT wallet/res/xml/network_security_config.xml:4": {
+      "verdict": "TP",
+      "why": "base-config allows cleartext"
+    },
+    "NET-WEAK-TLS wallet/src/de/schildbach/wallet/ui/send/RequestWalletBalanceTask.java:382": {
+      "verdict": "TP",
+      "why": "SSLContext.getInstance(\"SSL\")"
+    },
+    "IPC-PENDINGINTENT-MUTABLE wallet/src/de/schildbach/wallet/WalletBalanceWidgetProvider.java:161": {
+      "verdict": "TP",
+      "why": "flags 0 on Android 12+ means mutable"
+    },
+    "IPC-PENDINGINTENT-MUTABLE wallet/src/de/schildbach/wallet/WalletBalanceWidgetProvider.java:163": {
+      "verdict": "TP",
+      "why": "flags 0 on Android 12+ means mutable"
+    },
+    "IPC-PENDINGINTENT-MUTABLE wallet/src/de/schildbach/wallet/WalletBalanceWidgetProvider.java:165": {
+      "verdict": "TP",
+      "why": "flags 0 on Android 12+ means mutable"
+    },
+    "IPC-PENDINGINTENT-MUTABLE wallet/src/de/schildbach/wallet/WalletBalanceWidgetProvider.java:167": {
+      "verdict": "TP",
+      "why": "flags 0 on Android 12+ means mutable"
+    },
+    "IPC-PENDINGINTENT-MUTABLE wallet/src/de/schildbach/wallet/service/BlockchainService.java:284": {
+      "verdict": "TP",
+      "why": "flags 0 on Android 12+ means mutable"
+    },
+    "IPC-PENDINGINTENT-MUTABLE wallet/src/de/schildbach/wallet/service/BlockchainService.java:306": {
+      "verdict": "TP",
+      "why": "flags 0 on Android 12+ means mutable"
+    },
+    "IPC-PENDINGINTENT-MUTABLE wallet/src/de/schildbach/wallet/service/InactivityNotificationService.java:136": {
+      "verdict": "TP",
+      "why": "flags 0 on Android 12+ means mutable"
+    },
+    "IPC-PENDINGINTENT-MUTABLE wallet/src/de/schildbach/wallet/service/InactivityNotificationService.java:141": {
+      "verdict": "TP",
+      "why": "flags 0 on Android 12+ means mutable"
+    },
+    "IPC-PENDINGINTENT-MUTABLE wallet/src/de/schildbach/wallet/service/InactivityNotificationService.java:144": {
+      "verdict": "TP",
+      "why": "flags 0 on Android 12+ means mutable"
+    },
+    "IPC-PENDINGINTENT-MUTABLE wallet/src/de/schildbach/wallet/service/InactivityNotificationService.java:148": {
+      "verdict": "TP",
+      "why": "flags 0 on Android 12+ means mutable"
+    },
+    "IPC-UNSAFE-DESERIALIZATION wallet/src/de/schildbach/wallet/service/BlockchainState.java:53": {
+      "verdict": "FP",
+      "why": "extra is read from the app's own local broadcast or a non-exported activity; no other app can supply it"
+    },
+    "IPC-UNSAFE-DESERIALIZATION wallet/src/de/schildbach/wallet/service/BlockchainState.java:57": {
+      "verdict": "FP",
+      "why": "extra is read from the app's own local broadcast or a non-exported activity; no other app can supply it"
+    },
+    "IPC-UNSAFE-DESERIALIZATION wallet/src/de/schildbach/wallet/ui/RequestCoinsFragment.java:120": {
+      "verdict": "FP",
+      "why": "extra is read from the app's own local broadcast or a non-exported activity; no other app can supply it"
+    },
+    "IPC-UNSAFE-DESERIALIZATION wallet/src/de/schildbach/wallet/ui/send/SweepWalletFragment.java:163": {
+      "verdict": "FP",
+      "why": "extra is read from the app's own local broadcast or a non-exported activity; no other app can supply it"
+    },
+    "MAN-DEEPLINK wallet/AndroidManifest.xml:91": {
+      "verdict": "TP",
+      "why": "deep link entry point for payment URIs"
+    },
+    "MAN-EXPORTED-ACTIVITY wallet/AndroidManifest.xml:67": {
+      "verdict": "TP",
+      "why": "exported activity reachable by other apps"
+    },
+    "MAN-EXPORTED-ACTIVITY wallet/AndroidManifest.xml:162": {
+      "verdict": "TP",
+      "why": "exported activity reachable by other apps"
+    },
+    "NET-INSECURE-BLUETOOTH wallet/src/de/schildbach/wallet/offline/AcceptBluetoothThread.java:56": {
+      "verdict": "TP",
+      "why": "insecure RFCOMM for payment protocol"
+    },
+    "NET-INSECURE-BLUETOOTH wallet/src/de/schildbach/wallet/offline/AcceptBluetoothThread.java:101": {
+      "verdict": "TP",
+      "why": "insecure RFCOMM for payment protocol"
+    },
+    "NET-INSECURE-BLUETOOTH wallet/src/de/schildbach/wallet/offline/DirectPaymentTask.java:172": {
+      "verdict": "TP",
+      "why": "insecure RFCOMM for payment protocol"
+    },
+    "NET-INSECURE-BLUETOOTH wallet/src/de/schildbach/wallet/ui/send/RequestPaymentRequestTask.java:153": {
+      "verdict": "TP",
+      "why": "insecure RFCOMM for payment protocol"
+    },
+    "PLAT-NO-FLAG-SECURE wallet/src/de/schildbach/wallet/ui/RequestCoinsFragment.java:77": {
+      "verdict": "TP",
+      "why": "payment/addresses screen can be captured"
+    },
+    "PLAT-NO-FLAG-SECURE wallet/src/de/schildbach/wallet/ui/SendCoinsQrActivity.java:41": {
+      "verdict": "TP",
+      "why": "payment/addresses screen can be captured"
+    },
+    "PLAT-NO-FLAG-SECURE wallet/src/de/schildbach/wallet/ui/SendingAddressesFragment.java:73": {
+      "verdict": "TP",
+      "why": "payment/addresses screen can be captured"
+    },
+    "PLAT-NO-FLAG-SECURE wallet/src/de/schildbach/wallet/ui/WalletActivity.java:76": {
+      "verdict": "TP",
+      "why": "payment/addresses screen can be captured"
+    },
+    "PLAT-NO-FLAG-SECURE wallet/src/de/schildbach/wallet/ui/send/SendCoinsActivity.java:44": {
+      "verdict": "TP",
+      "why": "payment/addresses screen can be captured"
+    },
+    "PLAT-NO-FLAG-SECURE wallet/src/de/schildbach/wallet/ui/send/SendCoinsFragment.java:129": {
+      "verdict": "TP",
+      "why": "payment/addresses screen can be captured"
+    },
+    "PLAT-NO-FLAG-SECURE wallet/src/de/schildbach/wallet/ui/send/SweepWalletFragment.java:98": {
+      "verdict": "TP",
+      "why": "payment/addresses screen can be captured"
+    },
+    "RES-NO-ROOT-DETECTION wallet/AndroidManifest.xml:61": {
+      "verdict": "TP",
+      "why": "no root/tamper check"
+    },
+    "STORE-EXTERNAL wallet/src/de/schildbach/wallet/Constants.java:93": {
+      "verdict": "TP",
+      "why": "wallet backups go to shared external storage"
+    }
+  },
+  "mifos-mobile": {
+    "LOG-SENSITIVE core/designsystem/src/commonMain/kotlin/org/mifos/mobile/core/designsystem/component/MifosOtpTextField.kt:77": {
+      "verdict": "TP",
+      "why": "OTP printed to stdout"
+    },
+    "NET-NO-PINNING cmp-android/src/main/AndroidManifest.xml:37": {
+      "verdict": "TP",
+      "why": "no pinning anywhere in the project"
+    },
+    "GRADLE-RELEASE-NOT-MINIFIED cmp-android/build.gradle.kts:53": {
+      "verdict": "TP",
+      "why": "release build not minified"
+    },
+    "MAN-ALLOW-BACKUP cmp-android/src/main/AndroidManifest.xml:39": {
+      "verdict": "TP",
+      "why": "allowBackup=true on a banking app"
+    },
+    "RES-NO-ROOT-DETECTION cmp-android/src/main/AndroidManifest.xml:37": {
+      "verdict": "TP",
+      "why": "no root/tamper check"
+    },
+    "SECRET-STRINGS-XML cmp-android/src/main/res/values/strings.xml:658": {
+      "verdict": "TP",
+      "why": "Google Maps API key in resources"
+    },
+    "SECRET-STRINGS-XML feature/location/src/androidMain/res/values/strings.xml:12": {
+      "verdict": "TP",
+      "why": "Google Maps API key in resources"
+    }
+  },
+  "mobile-wallet": {
+    "STORE-SENSITIVE-PREFS core/datastore/src/androidMain/java/kpt/core/datastore/PreferencesHelper.kt:56": {
+      "verdict": "TP",
+      "why": "credential/PIN/token in plain SharedPreferences"
+    },
+    "GRADLE-RELEASE-NOT-MINIFIED cmp-android/build.gradle.kts:95": {
+      "verdict": "TP",
+      "why": "release build not minified"
+    }
+  },
+  "unstoppable-wallet-android": {
+    "GRADLE-SIGNING-PASSWORD app/build.gradle.kts:65": {
+      "verdict": "TP",
+      "why": "signing password in build script (test keystore, still committed)"
+    },
+    "GRADLE-SIGNING-PASSWORD app/build.gradle.kts:67": {
+      "verdict": "TP",
+      "why": "signing password in build script (test keystore, still committed)"
+    },
+    "NET-NO-PINNING app/src/main/AndroidManifest.xml:16": {
+      "verdict": "TP",
+      "why": "no pinning anywhere in the project"
+    },
+    "STORE-SENSITIVE-PREFS walletkit/src/main/java/io/horizontalsystems/walletkit/core/managers/LocalStorageManager.kt:201": {
+      "verdict": "TP",
+      "why": "credential/PIN/token in plain SharedPreferences"
+    },
+    "STORE-SENSITIVE-PREFS walletkit/src/main/java/io/horizontalsystems/walletkit/core/managers/LocalStorageManager.kt:365": {
+      "verdict": "TP",
+      "why": "credential/PIN/token in plain SharedPreferences"
+    },
+    "AUTH-BIOMETRIC-NO-CRYPTO walletkit/src/main/java/io/horizontalsystems/walletkit/modules/pin/ui/BiometricPromptDialog.kt:27": {
+      "verdict": "TP",
+      "why": "biometric prompt without CryptoObject"
+    },
+    "MAN-DEEPLINK app/src/main/AndroidManifest.xml:48": {
+      "verdict": "TP",
+      "why": "deep link entry point for payment URIs"
+    },
+    "NET-NSC-CLEARTEXT-DOMAIN walletkit/src/main/res/xml/network_security_config.xml:10": {
+      "verdict": "TP",
+      "why": "cleartext allowed for listed domains (onion/monero nodes; intentional but real)"
+    },
+    "NET-NSC-CLEARTEXT-DOMAIN walletkit/src/main/res/xml/network_security_config.xml:21": {
+      "verdict": "TP",
+      "why": "cleartext allowed for listed domains (onion/monero nodes; intentional but real)"
+    },
+    "STORE-CLIPBOARD walletkit/src/main/java/io/horizontalsystems/walletkit/ui/helpers/TextHelper.kt:59": {
+      "verdict": "TP",
+      "why": "passphrase copied to clipboard"
+    },
+    "STORE-SENSITIVE-SQLITE walletkit/src/main/java/io/horizontalsystems/walletkit/core/storage/BlockchainSettingsStorage.kt:89": {
+      "verdict": "TP",
+      "why": "Monero node password stored in plain Room DB"
+    }
+  }
+}

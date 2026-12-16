@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopedPointer>
 #include <algorithm>
 
 namespace {
@@ -50,7 +51,8 @@ QVector<bool> commentMask(const QStringList &lines, const QString &language)
 {
     QVector<bool> mask(lines.size(), false);
     const bool cLike = language == QLatin1String("java") || language == QLatin1String("kotlin")
-                       || language == QLatin1String("gradle") || language == QLatin1String("js");
+                       || language == QLatin1String("gradle") || language == QLatin1String("js")
+                       || language == QLatin1String("c");
     const bool xmlLike = language == QLatin1String("xml") || language == QLatin1String("html");
     bool inBlock = false;
     for (int i = 0; i < lines.size(); ++i) {
@@ -99,6 +101,79 @@ QVector<bool> commentMask(const QStringList &lines, const QString &language)
     return mask;
 }
 
+// Blanks the contents of string and char literals so words inside messages do not match.
+// Kotlin templates ($name, ${expr}) stay visible because they are code.
+QString stripStringLiterals(const QString &line)
+{
+    QString out = line;
+    QChar quote;
+    int tmpl = 0;
+    for (int i = 0; i < out.size(); ++i) {
+        const QChar c = line.at(i);
+        if (quote.isNull()) {
+            if (tmpl > 0 && c == QLatin1Char('}')) {
+                --tmpl;
+                quote = QLatin1Char('"');
+            } else if (c == QLatin1Char('"') || c == QLatin1Char('\'')) {
+                quote = c;
+            }
+            continue;
+        }
+        if (c == QLatin1Char('\\')) {
+            out[i] = QLatin1Char(' ');
+            if (i + 1 < out.size())
+                out[++i] = QLatin1Char(' ');
+        } else if (c == quote) {
+            quote = QChar();
+        } else if (quote == QLatin1Char('"') && c == QLatin1Char('$') && i + 1 < line.size()
+                   && line.at(i + 1) == QLatin1Char('{')) {
+            ++tmpl;
+            ++i;
+            quote = QChar();
+        } else if (quote == QLatin1Char('"') && c == QLatin1Char('$') && i + 1 < line.size()
+                   && (line.at(i + 1).isLetter() || line.at(i + 1) == QLatin1Char('_'))) {
+            ++i;
+            while (i < line.size() && (line.at(i).isLetterOrNumber() || line.at(i) == QLatin1Char('_')))
+                ++i;
+            --i;
+        } else {
+            out[i] = QLatin1Char(' ');
+        }
+    }
+    return out;
+}
+
+// Marks the bodies of Jetpack Compose @Preview functions: sample data shown only in the IDE.
+void maskComposePreviews(const QStringList &lines, QVector<bool> *mask)
+{
+    static const QRegularExpression preview(QStringLiteral("^\\s*@(?:\\w+\\.)*(?:Preview|\\w+Preview\\w*)\\b"));
+    for (int i = 0; i < lines.size(); ++i) {
+        if (!preview.match(lines.at(i)).hasMatch())
+            continue;
+        int j = i;
+        while (j < lines.size() && j < i + 6 && !lines.at(j).contains(QLatin1String("fun ")))
+            ++j;
+        if (j >= lines.size() || j >= i + 6)
+            continue;
+        int depth = 0;
+        bool opened = false;
+        int k = j;
+        for (; k < lines.size(); ++k) {
+            const QString &l = lines.at(k);
+            for (int c = 0; c < l.size(); ++c) {
+                if (l.at(c) == QLatin1Char('{')) { ++depth; opened = true; }
+                else if (l.at(c) == QLatin1Char('}')) --depth;
+            }
+            (*mask)[k] = true;
+            if (opened && depth <= 0)
+                break;
+        }
+        for (int m = i; m < j; ++m)
+            (*mask)[m] = true;
+        i = k;
+    }
+}
+
 } // namespace
 
 QString Rule::fixFor(const QString &language) const
@@ -115,7 +190,13 @@ QString Rule::fixFor(const QString &language) const
 }
 
 RuleEngine::RuleEngine()
-    : m_testPathRegex(QStringLiteral("(^|/)(src/(test|androidTest|testDebug|sharedTest)[^/]*)/"))
+    : m_testPathRegex(QStringLiteral(
+          "(^|/)src/[A-Za-z]*(?:[Tt]est|[Bb]enchmark)[A-Za-z]*/"     // test, androidTest, commonTest, jvmTest, androidUnitTest
+          "|(^|/)(?:test|tests|androidTest|testing|benchmark)/"
+          // sample / demo *modules* (a folder holding src/, res/ or a manifest), not Java packages
+          "|(^|/)(?:sample|samples|demo|example|examples)(?:[-_][\\w-]*)?/(?=src/|res/|AndroidManifest\\.xml$|build\\.gradle)"
+          "|[A-Za-z0-9]+(?:Test|Tests|Spec|TestCase)\\.(?:java|kt)$"
+          "|(^|/)(?:test-?utils?|testing-?utils?|test-?fixtures?|fixtures?)/"))
 {
 }
 
@@ -161,6 +242,34 @@ bool RuleEngine::loadFromJson(const QByteArray &json, QString *error)
         }
     }
 
+    // data-flow configuration
+    m_flow = FlowConfig();
+    const QJsonObject flow = settings.value(QStringLiteral("flow")).toObject();
+    const QJsonObject kinds = flow.value(QStringLiteral("kinds")).toObject();
+    for (QJsonObject::const_iterator it = kinds.constBegin(); it != kinds.constEnd() && m_flow.kinds.size() < 30; ++it) {
+        const QJsonObject k = it.value().toObject();
+        FlowKind fk;
+        fk.name = it.key();
+        fk.sources = compile(k.value(QStringLiteral("sources")), fk.name, "flow.sources", &m_warnings);
+        fk.sanitizers = compile(k.value(QStringLiteral("sanitizers")), fk.name, "flow.sanitizers", &m_warnings);
+        fk.receiverPropagation = k.value(QStringLiteral("receiverPropagation")).toBool(true);
+        fk.nameBased = k.value(QStringLiteral("nameBased")).toBool(false);
+        m_flow.kinds.append(fk);
+    }
+    const QJsonArray params = flow.value(QStringLiteral("paramSources")).toArray();
+    for (int i = 0; i < params.size(); ++i) {
+        const QJsonObject p = params.at(i).toObject();
+        FlowParamSource ps;
+        ps.signature = compile(p.value(QStringLiteral("signature")), QStringLiteral("paramSources"), "signature", &m_warnings);
+        ps.paramType = compile(p.value(QStringLiteral("paramType")), QStringLiteral("paramSources"), "paramType", &m_warnings);
+        ps.fileRequires = compile(p.value(QStringLiteral("fileRequires")), QStringLiteral("paramSources"), "fileRequires", &m_warnings);
+        ps.kind = p.value(QStringLiteral("kind")).toString();
+        if (hasPattern(ps.signature) && m_flow.kindIndex(ps.kind) >= 0)
+            m_flow.paramSources.append(ps);
+        else
+            m_warnings << QStringLiteral("flow.paramSources #%1 is invalid, skipped").arg(i);
+    }
+
     const QJsonArray rules = root.value(QStringLiteral("rules")).toArray();
     QSet<QString> seen;
     for (int i = 0; i < rules.size(); ++i) {
@@ -184,6 +293,8 @@ bool RuleEngine::loadFromJson(const QByteArray &json, QString *error)
         r.enabled = o.value(QStringLiteral("enabled")).toBool(true);
         r.multiline = o.value(QStringLiteral("multiline")).toBool(false);
         r.maxPerFile = o.value(QStringLiteral("maxPerFile")).toInt(0);
+        r.stripStrings = o.value(QStringLiteral("stripStrings")).toBool(false);
+        r.contextLines = o.value(QStringLiteral("contextLines")).toInt(0);
         const QJsonArray langs = o.value(QStringLiteral("languages")).toArray();
         for (int j = 0; j < langs.size(); ++j)
             r.languages << langs.at(j).toString();
@@ -196,6 +307,9 @@ bool RuleEngine::loadFromJson(const QByteArray &json, QString *error)
         r.fileExcludes = compile(o.value(QStringLiteral("fileExcludes")), r.id, "fileExcludes", &m_warnings);
         r.projectRequires = compile(o.value(QStringLiteral("projectRequires")), r.id, "projectRequires", &m_warnings);
         r.projectAbsent = compile(o.value(QStringLiteral("projectAbsent")), r.id, "projectAbsent", &m_warnings);
+        r.rawPattern = compile(o.value(QStringLiteral("rawPattern")), r.id, "rawPattern", &m_warnings);
+        r.contextRequires = compile(o.value(QStringLiteral("contextRequires")), r.id, "contextRequires", &m_warnings);
+        r.contextExcludes = compile(o.value(QStringLiteral("contextExcludes")), r.id, "contextExcludes", &m_warnings);
 
         const QJsonObject fix = o.value(QStringLiteral("fix")).toObject();
         for (QJsonObject::const_iterator it = fix.constBegin(); it != fix.constEnd(); ++it)
@@ -205,6 +319,27 @@ bool RuleEngine::loadFromJson(const QByteArray &json, QString *error)
         if (!autofix.isEmpty()) {
             r.autofixFind = compile(autofix.value(QStringLiteral("find")), r.id, "autofix.find", &m_warnings);
             r.autofixReplace = autofix.value(QStringLiteral("replace")).toString();
+        }
+
+        const QJsonObject fo = o.value(QStringLiteral("flow")).toObject();
+        if (!fo.isEmpty()) {
+            r.flow.call = compile(fo.value(QStringLiteral("sink")), r.id, "flow.sink", &m_warnings);
+            const QJsonArray args = fo.value(QStringLiteral("args")).toArray();
+            for (int j = 0; j < args.size(); ++j)
+                r.flow.args << args.at(j).toInt();
+            r.flow.maxArgs = fo.value(QStringLiteral("maxArgs")).toInt(-1);
+            r.flow.constant = fo.value(QStringLiteral("constant")).toBool(false);
+            const QJsonArray ks = fo.value(QStringLiteral("kinds")).toArray();
+            for (int j = 0; j < ks.size(); ++j) {
+                const int k = m_flow.kindIndex(ks.at(j).toString());
+                if (k < 0)
+                    m_warnings << QStringLiteral("Rule %1: unknown flow kind %2").arg(r.id, ks.at(j).toString());
+                else
+                    r.flow.kindMask |= (1u << k);
+            }
+            r.hasFlow = hasPattern(r.flow.call) && (r.flow.kindMask || r.flow.constant);
+            if (!r.hasFlow)
+                m_warnings << QStringLiteral("Rule %1: flow needs a valid sink and kinds/constant").arg(r.id);
         }
 
         if (r.scope == QLatin1String("project")) {
@@ -217,7 +352,7 @@ bool RuleEngine::loadFromJson(const QByteArray &json, QString *error)
                 m_warnings << QStringLiteral("Rule %1: file scope needs fileRequires").arg(r.id);
                 continue;
             }
-        } else if (!hasPattern(r.pattern)) {
+        } else if (!hasPattern(r.pattern) && !r.hasFlow) {
             m_warnings << QStringLiteral("Rule %1: missing/invalid pattern, skipped").arg(r.id);
             continue;
         }
@@ -247,6 +382,9 @@ QString RuleEngine::languageForPath(const QString &path)
     if (suffix == QLatin1String("properties")) return QStringLiteral("properties");
     if (suffix == QLatin1String("json")) return QStringLiteral("json");
     if (suffix == QLatin1String("pro") || suffix == QLatin1String("cfg")) return QStringLiteral("proguard");
+    if (suffix == QLatin1String("c") || suffix == QLatin1String("cc") || suffix == QLatin1String("cpp")
+        || suffix == QLatin1String("cxx") || suffix == QLatin1String("h") || suffix == QLatin1String("hpp"))
+        return QStringLiteral("c");
     return QString();
 }
 
@@ -308,11 +446,31 @@ void RuleEngine::scanLineRule(const Rule &rule, const QString &absPath, const QS
         const QString &line = lines.at(i);
         if (line.size() > 4000)   // minified blobs: not meaningful to report per line
             continue;
-        const QRegularExpressionMatch m = rule.pattern.match(line);
+        QRegularExpressionMatch m = rule.pattern.match(rule.stripStrings ? stripStringLiterals(line) : line);
+        if (!m.hasMatch() && hasPattern(rule.rawPattern))
+            m = rule.rawPattern.match(line);
         if (!m.hasMatch())
             continue;
         if (hasPattern(rule.exclude) && rule.exclude.match(line).hasMatch())
             continue;
+        if (hasPattern(rule.contextRequires)) {
+            const int from = qMax(0, i - rule.contextLines);
+            const int to = qMin(lines.size() - 1, i + rule.contextLines);
+            bool ok = false;
+            for (int c = from; c <= to && !ok; ++c)
+                ok = !commentLines.at(c) && rule.contextRequires.match(lines.at(c)).hasMatch();
+            if (!ok)
+                continue;
+        }
+        if (hasPattern(rule.contextExcludes)) {
+            const int from = qMax(0, i - rule.contextLines);
+            const int to = qMin(lines.size() - 1, i + rule.contextLines);
+            bool hit = false;
+            for (int c = from; c <= to && !hit; ++c)
+                hit = !commentLines.at(c) && rule.contextExcludes.match(lines.at(c)).hasMatch();
+            if (hit)
+                continue;
+        }
         out->append(makeFinding(rule, absPath, relPath, language, i + 1,
                                 m.capturedStart() + 1, line));
         if (rule.maxPerFile > 0 && ++hits >= rule.maxPerFile)
@@ -350,7 +508,29 @@ void RuleEngine::scanMultilineRule(const Rule &rule, const QString &absPath, con
     }
 }
 
-FileScanResult RuleEngine::scanFile(const QString &absPath, const QString &relPath, const QString &content) const
+bool RuleEngine::hasFlowRules() const
+{
+    if (m_flow.isEmpty())
+        return false;
+    for (int i = 0; i < m_rules.size(); ++i) {
+        if (m_rules.at(i).enabled && m_rules.at(i).hasFlow)
+            return true;
+    }
+    return false;
+}
+
+FlowSummary RuleEngine::summarizeFlow(const QString &relPath, const QString &content,
+                                      const ExternalTaints *external) const
+{
+    const QString language = languageForPath(relPath);
+    if (m_flow.isEmpty() || (language != QLatin1String("java") && language != QLatin1String("kotlin")))
+        return FlowSummary();
+    DataFlowModel model(m_flow, content, language == QLatin1String("kotlin"), external);
+    return model.summary(QFileInfo(relPath).fileName());
+}
+
+FileScanResult RuleEngine::scanFile(const QString &absPath, const QString &relPath, const QString &content,
+                                    const ExternalTaints *external) const
 {
     FileScanResult result;
     const QString language = languageForPath(relPath);
@@ -368,7 +548,11 @@ FileScanResult RuleEngine::scanFile(const QString &absPath, const QString &relPa
         if (lines.at(i).endsWith(QLatin1Char('\r')))
             lines[i].chop(1);
     }
-    const QVector<bool> comments = commentMask(lines, language);
+    QVector<bool> comments = commentMask(lines, language);
+    if (language == QLatin1String("kotlin") && content.contains(QLatin1String("Preview")))
+        maskComposePreviews(lines, &comments);
+    const bool flowLanguage = language == QLatin1String("java") || language == QLatin1String("kotlin");
+    QScopedPointer<DataFlowModel> flowModel;
 
     for (int r = 0; r < m_rules.size(); ++r) {
         const Rule &rule = m_rules.at(r);
@@ -412,6 +596,28 @@ FileScanResult RuleEngine::scanFile(const QString &absPath, const QString &relPa
             result.findings.append(makeFinding(rule, absPath, relPath, language, line, col, snippet));
             continue;
         }
+
+        if (rule.hasFlow && flowLanguage && !m_flow.isEmpty()) {
+            if (flowModel.isNull())
+                flowModel.reset(new DataFlowModel(m_flow, content, language == QLatin1String("kotlin"), external));
+            const QVector<FlowHit> hits = flowModel->findSinks(rule.flow);
+            int n = 0;
+            for (int h = 0; h < hits.size(); ++h) {
+                const FlowHit &hit = hits.at(h);
+                if (hit.line < 1 || hit.line > lines.size())
+                    continue;
+                const QString &text = lines.at(hit.line - 1);
+                if (hasPattern(rule.exclude) && rule.exclude.match(text).hasMatch())
+                    continue;
+                Finding f = makeFinding(rule, absPath, relPath, language, hit.line, hit.column, text);
+                f.trace = hit.trace;
+                result.findings.append(f);
+                if (rule.maxPerFile > 0 && ++n >= rule.maxPerFile)
+                    break;
+            }
+        }
+        if (!hasPattern(rule.pattern))
+            continue;
 
         if (rule.multiline)
             scanMultilineRule(rule, absPath, relPath, language, content, lineStarts, lines, &result.findings);

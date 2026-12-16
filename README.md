@@ -5,8 +5,11 @@ Built with **Qt 5.9+ (Qt Quick Controls 2, Material dark theme)**, targeting **W
 
 - **Import** an Android Studio source folder, a `.zip` of the sources (also `.xapk` / `.apks`), or an
   **`.apk` / `.aab`**. APKs are decompiled offline with the bundled jadx.
-- **Analyze** with a deterministic rule engine: 74 payment-focused rules plus structural
-  `AndroidManifest.xml` checks, mapped to **OWASP MASVS v2** and **CWE**.
+- **Analyze** with a deterministic rule engine: 106 payment-focused rules plus structural
+  `AndroidManifest.xml` checks, mapped to **OWASP MASVS v2** and **CWE**. A data-flow engine follows
+  untrusted input (intents, deep links, providers, JavaScript bridges) and secrets (passwords, PINs,
+  OTPs, tokens) through variables, method calls and other files to the place they are misused, and
+  shows that path with each finding.
 - **Review** findings grouped by severity (Critical, High, Medium, Low, Info) in an editor-style view:
   syntax-highlighted source with the offending lines marked, an explanation, a one-click line fix
   (shown as a diff), and a secure reference implementation.
@@ -25,6 +28,7 @@ Built with **Qt 5.9+ (Qt Quick Controls 2, Material dark theme)**, targeting **W
 | Layer | Job | Why |
 |---|---|---|
 | Rule engine (`rules/rules.json`) | **Finds** issues | Deterministic and reproducible. Every rule has excludes and file/project gates to keep false positives low, and is regression-tested (`tests/`). |
+| Data-flow engine (C++, `src/DataFlow.cpp`) | **Connects** sources to sinks | Catches issues that no single line shows, such as a deep-link parameter that reaches `loadUrl` or SQL two files later. Each finding carries the path it followed. |
 | Manifest analyzer (C++) | Exported components, backup, debuggable, SDK levels, permissions, deep links | Needs real XML parsing, not regex. |
 | Local LLM | **Verifies and fixes** one finding at a time | Each prompt contains the rule description and a verified secure reference fix, so the model does not have to "know" the fix by itself. |
 
@@ -74,7 +78,33 @@ Required Qt modules: `core gui qml quick quickcontrols2 network concurrent`, plu
 .\tools\deploy_windows.ps1 -QtDir ... -MinGWDir ... -Installer
 ```
 
-After step 2 the `dist\WalletChecker` folder runs on any 64-bit Windows PC with no internet connection.
+### Building on a PC with no internet
+
+The build itself never uses the network. It is plain qmake + MinGW: there is no CMake FetchContent,
+no package manager and no submodule to download. The only third-party C code (miniz, for ZIP files)
+is already in `third_party/`. llama.cpp, the JRE and jadx are not compiled: they are prebuilt
+Windows programs that the app starts as separate processes, so the offline PC only needs Qt + MinGW.
+
+1. **On any PC with internet** (it does not need Qt), clone or copy the repository and run:
+   ```powershell
+   .\tools\fetch_tools.ps1 -Bundle
+   ```
+   This downloads the JRE, jadx, llama.cpp (CUDA, Vulkan and CPU builds) and the models, and packs
+   them into `walletchecker-offline-bundle.tar` (about 23 GB with the default models).
+2. **Copy** the repository folder and `walletchecker-offline-bundle.tar` to the offline PC (USB disk).
+3. **On the offline PC**, in the repository folder:
+   ```powershell
+   tar -xf walletchecker-offline-bundle.tar        # tar.exe is built into Windows 10/11
+   .\tools\deploy_windows.ps1 -QtDir C:\Qt\5.12.12\mingw73_64 -MinGWDir C:\Qt\Tools\mingw730_64
+   ```
+   The script first prints an "Offline bundle check" (JRE, jadx, llama-server, model). Then it runs
+   qmake, mingw32-make and windeployqt, and copies everything into `dist\WalletChecker\`.
+   For `-Installer`, install Inno Setup 6 on the offline PC from its offline installer first.
+
+You can also open `WalletChecker.pro` in Qt Creator on the offline PC and build with the MinGW 64-bit
+kit. Once the bundle is extracted, the app finds `tools\` and `models\` from the shadow build folder.
+
+After `deploy_windows.ps1` finishes, the `dist\WalletChecker` folder runs on any 64-bit Windows PC with no internet connection.
 Developers can also open `WalletChecker.pro` in Qt Creator. The app looks for `tools/`, `models/` and
 `rules/` next to the exe and up to two folders above it, so running from a shadow build directory works.
 
@@ -106,6 +136,8 @@ added or tuned without rebuilding. Settings → *Reload rules* picks up changes.
   "fileRequires": "regex", "fileExcludes": "regex",
   "projectRequires": "regex", "projectAbsent": "regex",   // project scope: report when nothing matches
   "pathInclude": "regex", "pathExclude": "regex", "maxPerFile": 0,
+  "flow": { "kinds": ["untrusted"], "sink": "regex", "args": [0] },   // data-flow sink (see settings.flow)
+  "stripStrings": false, "contextRequires": "regex", "contextExcludes": "regex", "contextLines": 3,
   "autofix": { "find": "regex", "replace": "text with \\1" },  // one-line suggested change
   "fix": { "java": "...", "kotlin": "...", "xml": "...", "gradle": "...", "any": "..." },
   "description": "...", "recommendation": "..."
@@ -134,14 +166,29 @@ python tests/run_tests.py path\to\WalletChecker.exe
 ```
 
 - `tests/fixtures/vulnpay`: an intentionally vulnerable payment app. All 52 expected rules must fire,
-  and the known traps (commented-out code, a signing-config `release {}` block, a correctly masked CVV
+  4 data flows (one of them across two files) must be reported with their path, and the known traps (commented-out code, a signing-config `release {}` block, a correctly masked CVV
   field) must not.
 - `tests/fixtures/safepay`: a hardened payment app. No Critical, High or Medium finding is allowed.
+
+### Benchmark
+
+`tests/benchmark/` measures the scanner on 6 deliberately vulnerable apps (OVAA, InsecureBankv2, DIVA,
+Allsafe, Sieve, MASTG playground) and 4 real open-source wallets (bitcoin-wallet, Mifos Mobile, Mifos
+Mobile Wallet, Unstoppable Wallet), pinned to exact commits:
+
+```
+sh tests/benchmark/fetch_corpus.sh corpus          # once, online
+python tests/benchmark/score.py --exe path/to/WalletChecker.exe --corpus corpus --out results
+```
+
+Current result: all 120 documented issues in the vulnerable apps found (the previous release found 60),
+and 50 of 54 reviewed Security findings on the real wallets are real issues (93% precision). Details,
+the remaining false positives and known gaps are in [docs/benchmark.md](docs/benchmark.md).
 
 ## Project layout
 
 ```
-src/            C++ core: RuleEngine, ManifestAnalyzer, Scanner (parallel), ProjectImporter (zip/jadx),
+src/            C++ core: RuleEngine, DataFlow (taint tracking), ManifestAnalyzer, Scanner (parallel), ProjectImporter (zip/jadx),
                 ZipExtractor (miniz, zip-slip and zip-bomb safe), LlmClient (llama-server process + streaming),
                 HardwareProbe + ModelSelector, ReportExporter (PDF/HTML/JSON), AnalysisController (QML API)
 qml/            Material UI: HomePage, ResultsPage, FindingDetail (code view, diff, AI tab), SettingsPage
@@ -149,7 +196,7 @@ rules/          rules.json
 models/         models.json (bundled model catalog) + *.gguf (not in git)
 tools/          fetch_tools.ps1, deploy_windows.ps1 (+ downloaded jre/jadx/llama-* , not in git)
 installer/      Inno Setup script
-tests/          rule regression tests and fixtures
+tests/          rule regression tests, fixtures and the benchmark (ground truth, labels, scoring)
 third_party/    miniz (MIT)
 ```
 
@@ -158,6 +205,9 @@ third_party/    miniz (MIT)
 - This is static analysis. It cannot prove that no vulnerabilities exist. Server-side issues, runtime
   behaviour and obfuscated native code are out of scope, and medium/low-confidence findings deserve a
   manual look.
+- Data flow is tracked inside a file and across files through uniquely named methods. It does not
+  follow values through fields of other classes, collections, callbacks, Rx/Flow streams or
+  dependency injection, so some flows in large apps are only caught by the line rules or not at all.
 - Decompiled code (from APKs) is approximate. Use the AI review to discard false positives, and apply
   fixes in the original source project.
 - The AI layer has been tested end to end with a mock llama.cpp server (streaming, verdict parsing, diff
