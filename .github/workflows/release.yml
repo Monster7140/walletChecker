@@ -1,0 +1,172 @@
+name: Release (full offline download)
+
+# Publishes one GitHub release with everything WalletChecker needs to run offline:
+#   WalletChecker-win64-full.zip   app + Qt runtime + rules + JRE + jadx + llama.cpp (CUDA, Vulkan, CPU)
+#   <model>.gguf.001, .002, ...    the default AI models, split into parts below GitHub's 2 GiB file limit
+#   SHA256SUMS.txt                 checksums of the zip, of every part and of every joined model
+# Asset names carry no version, so .../releases/latest/download/<name> links in the README stay valid.
+#
+# Run it by pushing a tag (git tag v1.0.0 && git push origin v1.0.0) or from the Actions tab
+# (Run workflow, enter the tag). Pull requests that touch packaging only build the zip as a check.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create or update, e.g. v1.0.0'
+        required: true
+        default: 'v1.0.0'
+      models:
+        description: 'Model ids from models/models.json to mirror (comma separated), or "none"'
+        required: true
+        default: 'qwen3-coder-30b-a3b,qwen2.5-coder-7b'
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'tools/**'
+      - 'installer/**'
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  MODELS: ${{ github.event.inputs.models || 'qwen3-coder-30b-a3b,qwen2.5-coder-7b' }}
+  GH_TOKEN: ${{ github.token }}
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  create-release:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the release if it does not exist
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG exists, updating its files"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "WalletChecker $TAG (full offline download)" --notes-file .github/release-notes.md
+          fi
+
+  app:
+    needs: [create-release]
+    if: always() && (needs.create-release.result == 'success' || github.event_name == 'pull_request')
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 5.12 + MinGW 7.3 (64-bit)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '5.12.12'
+          host: windows
+          target: desktop
+          arch: win64_mingw73
+          tools: 'tools_mingw,qt.tools.win64_mingw730'
+          cache: true
+
+      - name: Find MinGW
+        id: mingw
+        shell: pwsh
+        run: |
+          $mingw = Get-ChildItem "$env:RUNNER_WORKSPACE\Qt\Tools" -Directory -Filter 'mingw*64' | Select-Object -First 1
+          if (-not $mingw) { $mingw = Get-ChildItem "$env:QT_ROOT_DIR\..\..\Tools" -Directory -Filter 'mingw*64' | Select-Object -First 1 }
+          "dir=$($mingw.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "MinGW: $($mingw.FullName)"
+
+      - name: Download JRE, jadx and llama.cpp (no models)
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: .\tools\fetch_tools.ps1 -SkipModels
+
+      - name: Build and assemble dist\WalletChecker
+        shell: pwsh
+        run: .\tools\deploy_windows.ps1 -QtDir "$env:QT_ROOT_DIR" -MinGWDir "${{ steps.mingw.outputs.dir }}"
+
+      - name: Add the model join scripts
+        shell: pwsh
+        run: |
+          Copy-Item tools\join-models.cmd, tools\join_models.ps1 dist\WalletChecker\models\
+          Get-ChildItem dist\WalletChecker -Directory | ForEach-Object { Write-Host $_.Name }
+          foreach ($p in @('tools\jre\bin\java.exe', 'tools\llama-cpu\llama-server.exe', 'rules\rules.json', 'models\models.json')) {
+            if (-not (Test-Path "dist\WalletChecker\$p")) { throw "missing $p" }
+          }
+          if (-not (Get-ChildItem dist\WalletChecker\tools\jadx -Recurse -Filter 'jadx-*.jar')) { throw 'missing jadx' }
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Rule regression tests on the packaged exe
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          & "$env:pythonLocation\python.exe" tests\run_tests.py dist\WalletChecker\WalletChecker.exe
+
+      - name: Zip
+        shell: pwsh
+        run: |
+          Push-Location dist
+          7z a -tzip -mx=7 WalletChecker-win64-full.zip WalletChecker | Select-Object -Last 3
+          Pop-Location
+          $size = (Get-Item dist\WalletChecker-win64-full.zip).Length
+          Write-Host ("Zip size: {0:N2} GiB" -f ($size / 1GB))
+          if ($size -ge 2GB) { throw "The zip is over GitHub's 2 GiB release file limit" }
+          $hash = (Get-FileHash -Algorithm SHA256 dist\WalletChecker-win64-full.zip).Hash.ToLower()
+          "$hash  WalletChecker-win64-full.zip" | Out-File -Encoding ascii dist\SHA256SUMS.app.txt
+
+      - name: Upload to the release
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: gh release upload "$env:TAG" dist\WalletChecker-win64-full.zip --clobber --repo "$env:GITHUB_REPOSITORY"
+
+      - name: Keep the zip as a build artifact (pull requests)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: WalletChecker-win64-full
+          path: dist/WalletChecker-win64-full.zip
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sums-app
+          path: dist/SHA256SUMS.app.txt
+
+  models:
+    needs: [create-release]
+    if: github.event_name != 'pull_request' && (github.event.inputs.models || 'x') != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mirror the models into the release as parts
+        run: python3 tools/mirror_models.py --tag "$TAG" --models "$MODELS" --sums SHA256SUMS.models.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sums-models
+          path: SHA256SUMS.models.txt
+
+  checksums:
+    needs: [app, models]
+    if: always() && github.event_name != 'pull_request' && needs.app.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sums-*
+          merge-multiple: true
+      - name: Publish SHA256SUMS.txt
+        run: |
+          cat SHA256SUMS.*.txt | tr -d '\r' > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"

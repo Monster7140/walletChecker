@@ -80,7 +80,10 @@ Expand-To $jadxZip (Join-Path $tools "jadx")
 
 # ------------------------------------------------------------------ llama.cpp
 Write-Host "`n[3/4] llama.cpp server ($Backends)"
-$rel = Invoke-RestMethod -UseBasicParsing -Headers @{ "User-Agent" = "walletchecker-fetch" } `
+$ghHeaders = @{ "User-Agent" = "walletchecker-fetch" }
+# In GitHub Actions the anonymous API limit (60 calls/hour, shared by the runner's IP) is easy to hit.
+if ($env:GITHUB_TOKEN) { $ghHeaders["Authorization"] = "Bearer $env:GITHUB_TOKEN" }
+$rel = Invoke-RestMethod -UseBasicParsing -Headers $ghHeaders `
     -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
 Write-Host "  release $($rel.tag_name)"
 $patterns = @{
