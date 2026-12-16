@@ -9,6 +9,7 @@ qrc_*
 /tools/jre/
 /tools/jadx/
 /tools/llama/
+/tools/llama-*/
 /models/*.gguf
 /dist/
 *.orig

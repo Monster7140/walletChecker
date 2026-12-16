@@ -80,13 +80,35 @@ Expand-To $jadxZip (Join-Path $tools "jadx")
 
 # ------------------------------------------------------------------ llama.cpp
 Write-Host "`n[3/4] llama.cpp server ($Backends)"
-$rel = Invoke-RestMethod -UseBasicParsing -Headers @{ "User-Agent" = "walletchecker-fetch" } `
-    -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
+$ghHeaders = @{ "User-Agent" = "walletchecker-fetch" }
+# In GitHub Actions the anonymous API limit (60 calls/hour, shared by the runner's IP) is easy to hit.
+if ($env:GITHUB_TOKEN) { $ghHeaders["Authorization"] = "Bearer $env:GITHUB_TOKEN" }
+# llama.cpp's "latest" release is not always a binary build (it can be a tooling release with no
+# Windows zips), so take the newest release that has a Windows CPU build.
+$rel = $null
+foreach ($page in 1..3) {
+    $list = Invoke-RestMethod -UseBasicParsing -Headers $ghHeaders `
+        -Uri "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=50&page=$page"
+    $rel = $list | Where-Object { -not $_.draft -and ($_.assets.name -match 'bin-win-(cpu|avx2)-x64\.zip$') } |
+        Select-Object -First 1
+    if ($rel -or -not $list) { break }
+}
+if (-not $rel) { throw "No llama.cpp release with Windows builds found" }
 Write-Host "  release $($rel.tag_name)"
 $patterns = @{
     "cuda"   = @('bin-win-cuda-12\.\d+-x64\.zip$', '^cudart-llama-bin-win-cuda-12\.\d+-x64\.zip$')
     "vulkan" = @('bin-win-vulkan-x64\.zip$')
     "cpu"    = @('bin-win-cpu-x64\.zip$', 'bin-win-avx2-x64\.zip$')
+}
+# CUDA: the llama.cpp zip and the CUDA runtime zip (cudart-llama-bin-win-cuda-X.Y-x64.zip, which the
+# first pattern also matches) must be the same CUDA version. Prefer CUDA 12 (works with older drivers).
+$cudaBin = $rel.assets | Where-Object { $_.name -match '^llama-.*-bin-win-cuda-(\d+\.\d+)-x64\.zip$' } |
+    Sort-Object { if ($_.name -match 'cuda-12\.') { 0 } else { 1 } } | Select-Object -First 1
+if ($cudaBin -and $cudaBin.name -match 'cuda-(\d+\.\d+)-x64') {
+    $v = [regex]::Escape($Matches[1])
+    # parentheses matter: in PowerShell the comma binds tighter than +
+    $patterns["cuda"] = @(('^' + [regex]::Escape($cudaBin.name) + '$'), "^cudart-llama-bin-win-cuda-$v-x64\.zip$")
+    Write-Host "  CUDA build: $($cudaBin.name)"
 }
 foreach ($b in ($Backends -split ',' | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ })) {
     $dest = Join-Path $tools "llama-$b"

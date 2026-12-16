@@ -23,6 +23,33 @@ Built with **Qt 5.9+ (Qt Quick Controls 2, Material dark theme)**, targeting **W
 
 ![Results](docs/screenshots/results.png)
 
+## Download (complete offline build, Windows 64-bit)
+
+Everything is on the [latest release](https://github.com/Monster7140/walletChecker/releases/latest). Nothing needs the internet after downloading.
+
+| What | Download | Size |
+|---|---|---|
+| **App** (required): WalletChecker.exe, Qt runtime, rules, **Java 17 runtime (JRE)**, **jadx**, llama.cpp (CUDA, Vulkan, CPU) | [WalletChecker-win64-full.zip](https://github.com/Monster7140/walletChecker/releases/latest/download/WalletChecker-win64-full.zip) | about 1 GB |
+| **AI model, best** (24 GB+ RAM, 8 GB+ GPU): Qwen3-Coder 30B-A3B Q4_K_M, 10 parts | [001](https://github.com/Monster7140/walletChecker/releases/latest/download/Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf.001) · [002](https://github.com/Monster7140/walletChecker/releases/latest/download/Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf.002) · [003](https://github.com/Monster7140/walletChecker/releases/latest/download/Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf.003) · [004](https://github.com/Monster7140/walletChecker/releases/latest/download/Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf.004) · [005](https://github.com/Monster7140/walletChecker/releases/latest/download/Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf.005) · [006](https://github.com/Monster7140/walletChecker/releases/latest/download/Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf.006) · [007](https://github.com/Monster7140/walletChecker/releases/latest/download/Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf.007) · [008](https://github.com/Monster7140/walletChecker/releases/latest/download/Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf.008) · [009](https://github.com/Monster7140/walletChecker/releases/latest/download/Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf.009) · [010](https://github.com/Monster7140/walletChecker/releases/latest/download/Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf.010) | 18.6 GB |
+| **AI model, fallback** (weaker PCs): Qwen2.5-Coder 7B Q4_K_M, 3 parts | [001](https://github.com/Monster7140/walletChecker/releases/latest/download/Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf.001) · [002](https://github.com/Monster7140/walletChecker/releases/latest/download/Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf.002) · [003](https://github.com/Monster7140/walletChecker/releases/latest/download/Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf.003) | 4.7 GB |
+| Checksums | [SHA256SUMS.txt](https://github.com/Monster7140/walletChecker/releases/latest/download/SHA256SUMS.txt) | |
+
+GitHub limits each release file to 2 GiB, which is why the models come in parts. To install:
+
+1. Extract `WalletChecker-win64-full.zip`, for example to `C:\WalletChecker`.
+2. Download all parts of one model (or both) plus `SHA256SUMS.txt` into `C:\WalletChecker\models\`.
+3. Double-click `models\join-models.cmd`. It joins the parts into the `.gguf` file, checks its SHA-256 and
+   deletes the parts. It needs free disk space for about twice the model size while it runs.
+4. Start `WalletChecker.exe`. Settings → *This PC* shows the model it picked.
+
+If you prefer one file per model, download it straight from Hugging Face into the `models` folder
+instead of the parts (same file, no joining): [Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf](https://huggingface.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF/resolve/main/Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf),
+[Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf](https://huggingface.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/main/Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf).
+The app is not code-signed, so Windows SmartScreen may warn on first start: *More info* → *Run anyway*.
+
+The release is built by [`.github/workflows/release.yml`](.github/workflows/release.yml): push a tag
+(`git tag v1.0.1 && git push origin v1.0.1`) or run it from the Actions tab to publish a new one.
+
 ## How accuracy is achieved
 
 | Layer | Job | Why |
@@ -194,7 +221,8 @@ src/            C++ core: RuleEngine, DataFlow (taint tracking), ManifestAnalyze
 qml/            Material UI: HomePage, ResultsPage, FindingDetail (code view, diff, AI tab), SettingsPage
 rules/          rules.json
 models/         models.json (bundled model catalog) + *.gguf (not in git)
-tools/          fetch_tools.ps1, deploy_windows.ps1 (+ downloaded jre/jadx/llama-* , not in git)
+tools/          fetch_tools.ps1, deploy_windows.ps1, mirror_models.py + join_models.ps1 (release model parts)
+                (+ downloaded jre/jadx/llama-* , not in git)
 installer/      Inno Setup script
 tests/          rule regression tests, fixtures and the benchmark (ground truth, labels, scoring)
 third_party/    miniz (MIT)
