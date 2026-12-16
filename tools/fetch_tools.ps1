@@ -100,6 +100,14 @@ $patterns = @{
     "vulkan" = @('bin-win-vulkan-x64\.zip$')
     "cpu"    = @('bin-win-cpu-x64\.zip$', 'bin-win-avx2-x64\.zip$')
 }
+# CUDA: the llama.cpp zip and the CUDA runtime zip (cudart-llama-bin-win-cuda-X.Y-x64.zip, which the
+# first pattern also matches) must be the same CUDA version. Prefer CUDA 12 (works with older drivers).
+$cudaBin = $rel.assets | Where-Object { $_.name -match '^llama-.*-bin-win-cuda-(\d+\.\d+)-x64\.zip$' } |
+    Sort-Object { if ($_.name -match 'cuda-12\.') { 0 } else { 1 } } | Select-Object -First 1
+if ($cudaBin -and $cudaBin.name -match 'cuda-(\d+\.\d+)-x64') {
+    $v = [regex]::Escape($Matches[1])
+    $patterns["cuda"] = @('^' + [regex]::Escape($cudaBin.name) + '$', "^cudart-llama-bin-win-cuda-$v-x64\.zip$")
+}
 foreach ($b in ($Backends -split ',' | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ })) {
     $dest = Join-Path $tools "llama-$b"
     if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
