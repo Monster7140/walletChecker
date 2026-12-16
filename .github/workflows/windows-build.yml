@@ -50,11 +50,16 @@ jobs:
           windeployqt --release --qmldir qml dist\WalletChecker.exe
           Copy-Item -Recurse rules dist\rules
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # MinGW's bin folder (first on PATH) ships its own Python 2, so call Python 3 explicitly.
       - name: Rule regression tests on the Windows exe
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python tests\run_tests.py dist\WalletChecker.exe
+        run: & "$env:pythonLocation\python.exe" tests\run_tests.py dist\WalletChecker.exe
 
       - uses: actions/upload-artifact@v4
         with:
