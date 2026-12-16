@@ -39,7 +39,7 @@ jobs:
           mkdir build
           cd build
           qmake ..\WalletChecker.pro CONFIG+=release
-          mingw32-make -j4
+          mingw32-make -j4 -k
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Bundle Qt runtime

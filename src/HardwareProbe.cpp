@@ -93,6 +93,9 @@ bool probeNvidiaSmi(HardwareInfo &hw)
 
 #ifdef Q_OS_WIN
 // Any vendor: DXGI reports dedicated video memory. Loaded dynamically, no link dependency.
+// DXGI_ADAPTER_FLAG_SOFTWARE (= 2) is missing from the older MinGW-w64 headers shipped with Qt 5.9-5.12.
+static const UINT kDxgiAdapterFlagSoftware = 2;
+
 void probeDxgi(HardwareInfo &hw)
 {
     typedef HRESULT (WINAPI *CreateFactoryFn)(REFIID, void **);
@@ -107,7 +110,7 @@ void probeDxgi(HardwareInfo &hw)
             IDXGIAdapter1 *adapter = 0;
             for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
                 DXGI_ADAPTER_DESC1 d;
-                if (SUCCEEDED(adapter->GetDesc1(&d)) && !(d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) {
+                if (SUCCEEDED(adapter->GetDesc1(&d)) && !(d.Flags & kDxgiAdapterFlagSoftware)) {
                     const double gb = double(d.DedicatedVideoMemory) / kGiB;
                     if (gb > hw.vramGb) {
                         hw.vramGb = gb;
