@@ -25,7 +25,17 @@ Built with **Qt 5.9+ (Qt Quick Controls 2, Material dark theme)**, targeting **W
 
 ## Download (complete offline build, Windows 64-bit)
 
-Everything is on the [latest release](https://github.com/Monster7140/walletChecker/releases/latest). Nothing needs the internet after downloading.
+**One link, everything:** download
+[**Download-WalletChecker.cmd**](https://github.com/Monster7140/walletChecker/releases/latest/download/Download-WalletChecker.cmd)
+(a few KB) and double-click it. It downloads the app with the JRE, jadx and llama.cpp plus both AI models
+(about 24 GB), checks every file's SHA-256, joins the model parts, and creates a desktop shortcut. Press
+Enter to get everything, or pick one model or none. If the download is interrupted, run it again and it
+continues where it stopped. You need about 50 GB of free space while it installs; the finished folder is
+about 25 GB. Your browser or Windows may ask you to confirm before running a downloaded `.cmd` file.
+
+GitHub only allows release files below 2 GiB, so a single 24 GB file cannot be hosted on GitHub. That is
+why the script fetches the pieces for you. To download them by hand instead, everything is on the
+[latest release](https://github.com/Monster7140/walletChecker/releases/latest):
 
 | What | Download | Size |
 |---|---|---|
@@ -49,6 +59,91 @@ The app is not code-signed, so Windows SmartScreen may warn on first start: *Mor
 
 The release is built by [`.github/workflows/release.yml`](.github/workflows/release.yml): push a tag
 (`git tag v1.0.1 && git push origin v1.0.1`) or run it from the Actions tab to publish a new one.
+
+## Full offline setup, step by step
+
+This takes you from the downloads to a working app on a PC with no internet, including merging the
+model parts and where every file goes. Part A uses the prebuilt app. Part B builds it yourself from source
+with Qt and MinGW 64-bit.
+
+### A. Run the prebuilt app offline
+
+**On a PC with internet**
+
+1. Download [Download-WalletChecker.cmd](https://github.com/Monster7140/walletChecker/releases/latest/download/Download-WalletChecker.cmd)
+   into an empty folder, e.g. `D:\WC`, and double-click it. Press Enter to get the app and both models.
+   It downloads the app zip and all model parts, checks them, **merges the parts into the `.gguf` files and
+   puts them in `WalletChecker\models\`** for you. When it says *Done*, skip to step 4.
+2. *(Only if you download by hand instead of using the script.)* From the
+   [latest release](https://github.com/Monster7140/walletChecker/releases/latest) download
+   `WalletChecker-win64-full.zip`, `SHA256SUMS.txt` and every `.gguf.001`, `.002`, … part. Extract the zip
+   (right-click → *Extract All*) to `D:\WC`, so you get `D:\WC\WalletChecker\WalletChecker.exe`.
+3. *(By hand only.)* Move all the parts and `SHA256SUMS.txt` into `D:\WC\WalletChecker\models\` and
+   double-click `models\join-models.cmd`. It merges the parts in order into one `.gguf` file per model,
+   checks the SHA-256 and deletes the parts. Without the script, the same merge in a Command Prompt is:
+   ```bat
+   cd /d D:\WC\WalletChecker\models
+   copy /b Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf.0* Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf
+   copy /b Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf.0* Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf
+   certutil -hashfile Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf SHA256
+   ```
+   Compare the `certutil` result with the line for that file in `SHA256SUMS.txt`, then delete the parts.
+4. Check that the folder looks like this:
+   ```
+   WalletChecker\
+     WalletChecker.exe, Qt5*.dll, platforms\, qml\ ...   app + Qt runtime
+     rules\rules.json
+     models\models.json
+     models\Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf     merged model (18.6 GB)
+     models\Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf        merged model (4.7 GB)
+     tools\jre\bin\java.exe                              Java 17 for jadx
+     tools\jadx\lib\jadx-*.jar                           APK decompiler
+     tools\llama-cuda\, tools\llama-vulkan\, tools\llama-cpu\   llama-server.exe builds
+   ```
+
+**Move it to the offline PC**
+
+5. Copy the whole `WalletChecker` folder (about 25 GB) to the offline PC with a USB disk, e.g. to
+   `C:\WalletChecker`. Use an exFAT or NTFS disk: FAT32 cannot hold files over 4 GB.
+6. Double-click `WalletChecker.exe` (*More info* → *Run anyway* if SmartScreen asks). Settings → *This PC*
+   shows the detected RAM and GPU, the model it picked and the llama.cpp build. Import an APK to check
+   that jadx works, and open a finding's AI tab to check the model. Nothing uses the internet.
+
+### B. Build from source on the offline PC
+
+You need the same downloads as in part A (the merged models and the app zip, which carries the JRE,
+jadx and llama.cpp), plus the repository and Qt.
+
+**On a PC with internet**
+
+1. Do part A steps 1 to 4 to get `D:\WC\WalletChecker` with merged models.
+2. Download the repository: *Code* → *Download ZIP* on GitHub (or `git clone`), and extract it to
+   `D:\WC\walletChecker-src`.
+3. Download the Qt online installer from qt.io and use it to get an offline copy: install **Qt 5.12.12 →
+   MinGW 7.3.0 64-bit** and **Developer and Designer Tools → MinGW 7.3.0 64-bit** to `C:\Qt` on this PC,
+   then copy the whole `C:\Qt` folder. (Qt 5.9's own installers only include 32-bit MinGW; see
+   [Build](#build-windows-64-bit).)
+
+**On the offline PC**
+
+4. Copy `C:\Qt` to the same path, `C:\Qt`, and the source folder to e.g. `C:\src\walletChecker`.
+5. Put the tools and models where the build expects them, inside the source folder:
+   ```bat
+   xcopy /e /i D:\WC\WalletChecker\tools  C:\src\walletChecker\tools
+   copy D:\WC\WalletChecker\models\*.gguf C:\src\walletChecker\models\
+   ```
+   You now have `tools\jre`, `tools\jadx`, `tools\llama-*` and `models\*.gguf` next to `WalletChecker.pro`.
+6. Build and package (PowerShell, in `C:\src\walletChecker`):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\tools\deploy_windows.ps1 `
+       -QtDir C:\Qt\5.12.12\mingw73_64 -MinGWDir C:\Qt\Tools\mingw730_64
+   ```
+   It first prints an *Offline bundle check* (JRE, jadx, llama-server, model: all must say OK), then runs
+   qmake, mingw32-make and windeployqt and copies everything into `dist\WalletChecker\`.
+   Or open `WalletChecker.pro` in Qt Creator with the *Desktop Qt 5.12.12 MinGW 64-bit* kit and build:
+   the app finds `tools\` and `models\` from the build folder.
+7. Run `dist\WalletChecker\WalletChecker.exe` and check Settings → *This PC* as in part A, step 6.
+   `dist\WalletChecker` is a complete offline copy that you can move to any 64-bit Windows PC.
 
 ## How accuracy is achieved
 

@@ -127,7 +127,7 @@ jobs:
       - name: Upload to the release
         if: github.event_name != 'pull_request'
         shell: pwsh
-        run: gh release upload "$env:TAG" dist\WalletChecker-win64-full.zip --clobber --repo "$env:GITHUB_REPOSITORY"
+        run: gh release upload "$env:TAG" dist\WalletChecker-win64-full.zip tools\Download-WalletChecker.cmd --clobber --repo "$env:GITHUB_REPOSITORY"
 
       - name: Keep the zip as a build artifact (pull requests)
         if: github.event_name == 'pull_request'
@@ -167,6 +167,9 @@ jobs:
           merge-multiple: true
       - name: Publish SHA256SUMS.txt
         run: |
-          cat SHA256SUMS.*.txt | tr -d '\r' > SHA256SUMS.txt
+          # Keep the lines of files this run did not rebuild (e.g. models when run with models=none).
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p SHA256SUMS.txt -O old.txt 2>/dev/null || : > old.txt
+          cat SHA256SUMS.*.txt | tr -d '\r' > new.txt
+          awk 'NR==FNR { seen[$2]=1; print; next } !($2 in seen)' new.txt <(tr -d '\r' < old.txt) > SHA256SUMS.txt
           cat SHA256SUMS.txt
           gh release upload "$TAG" SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
