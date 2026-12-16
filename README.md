@@ -25,7 +25,17 @@ Built with **Qt 5.9+ (Qt Quick Controls 2, Material dark theme)**, targeting **W
 
 ## Download (complete offline build, Windows 64-bit)
 
-Everything is on the [latest release](https://github.com/Monster7140/walletChecker/releases/latest). Nothing needs the internet after downloading.
+**One link, everything:** download
+[**Download-WalletChecker.cmd**](https://github.com/Monster7140/walletChecker/releases/latest/download/Download-WalletChecker.cmd)
+(a few KB) and double-click it. It downloads the app with the JRE, jadx and llama.cpp plus both AI models
+(about 24 GB), checks every file's SHA-256, joins the model parts, and creates a desktop shortcut. Press
+Enter to get everything, or pick one model or none. If the download is interrupted, run it again and it
+continues where it stopped. You need about 50 GB of free space while it installs; the finished folder is
+about 25 GB. Your browser or Windows may ask you to confirm before running a downloaded `.cmd` file.
+
+GitHub only allows release files below 2 GiB, so a single 24 GB file cannot be hosted on GitHub. That is
+why the script fetches the pieces for you. To download them by hand instead, everything is on the
+[latest release](https://github.com/Monster7140/walletChecker/releases/latest):
 
 | What | Download | Size |
 |---|---|---|
