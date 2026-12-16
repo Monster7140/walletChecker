@@ -54,8 +54,8 @@ win32 {
     RC_ICONS = resources/icons/app.ico
     QMAKE_TARGET_DESCRIPTION = "WalletChecker"
     QMAKE_TARGET_COPYRIGHT = "WalletChecker"
-    # Large decompiled projects: use the full 64-bit address space.
-    contains(QMAKE_HOST.arch, x86_64): QMAKE_LFLAGS += -Wl,--large-address-aware
+    # 64-bit executables already use the full address space; the 32-bit-only
+    # --large-address-aware flag is rejected by the 64-bit MinGW linker.
 }
 
 win32-g++ {
