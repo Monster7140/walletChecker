@@ -106,7 +106,9 @@ $cudaBin = $rel.assets | Where-Object { $_.name -match '^llama-.*-bin-win-cuda-(
     Sort-Object { if ($_.name -match 'cuda-12\.') { 0 } else { 1 } } | Select-Object -First 1
 if ($cudaBin -and $cudaBin.name -match 'cuda-(\d+\.\d+)-x64') {
     $v = [regex]::Escape($Matches[1])
-    $patterns["cuda"] = @('^' + [regex]::Escape($cudaBin.name) + '$', "^cudart-llama-bin-win-cuda-$v-x64\.zip$")
+    # parentheses matter: in PowerShell the comma binds tighter than +
+    $patterns["cuda"] = @(('^' + [regex]::Escape($cudaBin.name) + '$'), "^cudart-llama-bin-win-cuda-$v-x64\.zip$")
+    Write-Host "  CUDA build: $($cudaBin.name)"
 }
 foreach ($b in ($Backends -split ',' | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ })) {
     $dest = Join-Path $tools "llama-$b"
