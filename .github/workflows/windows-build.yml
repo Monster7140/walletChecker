@@ -1,0 +1,62 @@
+name: Windows build (MinGW 64-bit)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      # Qt's official 5.9 MinGW kit is 32-bit only; 5.12 is the oldest official
+      # MinGW 64-bit kit, so it is the closest check of the Qt 5.9 code base.
+      - name: Install Qt 5.12 + MinGW 7.3 (64-bit)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '5.12.12'
+          host: windows
+          target: desktop
+          arch: win64_mingw73
+          tools: 'tools_mingw,qt.tools.win64_mingw730'
+          cache: true
+
+      - name: Put MinGW on PATH
+        shell: pwsh
+        run: |
+          $mingw = Get-ChildItem "$env:RUNNER_WORKSPACE\Qt\Tools" -Directory -Filter 'mingw*64' | Select-Object -First 1
+          if (-not $mingw) { $mingw = Get-ChildItem "$env:QT_ROOT_DIR\..\..\Tools" -Directory -Filter 'mingw*64' | Select-Object -First 1 }
+          "$($mingw.FullName)\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          Write-Host "MinGW: $($mingw.FullName)"
+
+      - name: qmake + mingw32-make
+        shell: pwsh
+        run: |
+          g++ --version
+          mkdir build
+          cd build
+          qmake ..\WalletChecker.pro CONFIG+=release
+          mingw32-make -j4
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Bundle Qt runtime
+        shell: pwsh
+        run: |
+          mkdir dist
+          Copy-Item build\release\WalletChecker.exe dist\
+          windeployqt --release --qmldir qml dist\WalletChecker.exe
+          Copy-Item -Recurse rules dist\rules
+
+      - name: Rule regression tests on the Windows exe
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python tests\run_tests.py dist\WalletChecker.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WalletChecker-win64-mingw
+          path: dist
