@@ -5,7 +5,7 @@ Built with **Qt 5.9+ (Qt Quick Controls 2, Material dark theme)**, targeting **W
 
 - **Import** an Android Studio source folder, a `.zip` of the sources (also `.xapk` / `.apks`), or an
   **`.apk` / `.aab`**. APKs are decompiled offline with the bundled jadx.
-- **Analyze** with a deterministic rule engine: 106 payment-focused rules plus structural
+- **Analyze** with a deterministic rule engine: 107 payment-focused rules plus structural
   `AndroidManifest.xml` checks, mapped to **OWASP MASVS v2** and **CWE**. A data-flow engine follows
   untrusted input (intents, deep links, providers, JavaScript bridges) and secrets (passwords, PINs,
   OTPs, tokens) through variables, method calls and other files to the place they are misused, and
@@ -237,9 +237,32 @@ WalletChecker.exe --scan app-release.apk --pdf report.pdf --json report.json --f
 WalletChecker.exe --scan C:\src\MyWallet --ai-verify high --html report.html
 ```
 
-`--fail-on <severity>` exits with code 2 when a finding at that severity or higher exists.
+`--fail-on <severity>` exits with code 2 when a finding at that severity or higher exists, and with code 3
+when there is none but the app is packed, because its code could not be checked.
+`--mapping <file>` applies a ProGuard/R8 `mapping.txt` (see below).
 `--ai-verify <severity>` asks the local model to confirm findings at that severity or higher and adds its
 review to the reports.
+
+## Protected apps (ProGuard/R8, encrypted strings, packers)
+
+For APK and AAB files the app reports how the package is protected, in the results page, the command line
+and every report format. For your own app, scanning the source project always gives the best result.
+
+| Protection | How it is recognised | What you get |
+|---|---|---|
+| ProGuard / R8 renaming | most classes have 1-3 letter names | Nearly all rules work. Findings in renamed libraries are marked *likely library* when they can be told apart. |
+| R8 with its `mapping.txt` | the file is next to the APK | Original names are restored while decompiling, so the result is close to a source scan. |
+| Encrypted strings | many unreadable text values passed to a decoder | Results are marked **incomplete**. Issues that depend on text (keys, URLs, log messages) can be missed. |
+| Packed app | manifest components have no class in the APK | Results are marked **incomplete** and no score is given: only manifest, layouts and resources were checked. |
+
+WalletChecker does not unpack apps or decrypt strings. Scan the APK from before the protection step instead.
+Known protectors (Jiagu, Legu, Bangcle/SecNeo, Ijiami, DexProtector, AppSealing and others) are named from the
+files they leave in the APK. For packed apps and encrypted strings, "the app has no root detection / pinning"
+style findings are left out, since hidden code cannot show that.
+
+`mapping.txt` is found automatically when it is in the APK's folder as `<apk name>.mapping.txt`,
+`<apk name>-mapping.txt` or `mapping.txt`. It must come from the same build (Android Studio writes it to
+`app/build/outputs/mapping/release/`).
 
 ## Rules
 
@@ -291,6 +314,13 @@ python tests/run_tests.py path\to\WalletChecker.exe
   4 data flows (one of them across two files) must be reported with their path, and the known traps (commented-out code, a signing-config `release {}` block, a correctly masked CVV
   field) must not.
 - `tests/fixtures/safepay`: a hardened payment app. No Critical, High or Medium finding is allowed.
+
+```
+python tests/protection/run_protection_tests.py path\to\WalletChecker.exe
+```
+
+- `tests/protection`: one small app as a plain, R8, string-encrypted and packed APK. Checks the detection, the
+  "incomplete" warnings, the missing score and `mapping.txt`. Needs jadx and Java.
 
 ### Benchmark
 

@@ -44,7 +44,7 @@ int runCli(QGuiApplication &app)
     QCommandLineOption json(QStringLiteral("json"), QStringLiteral("Write a JSON report."), QStringLiteral("file"));
     QCommandLineOption html(QStringLiteral("html"), QStringLiteral("Write an HTML report."), QStringLiteral("file"));
     QCommandLineOption failOn(QStringLiteral("fail-on"),
-                              QStringLiteral("Exit with code 2 if a finding of this severity or worse exists (critical|high|medium|low)."),
+                              QStringLiteral("Exit with code 2 if a finding of this severity or worse exists (critical|high|medium|low), 3 if the app's code is hidden by a packer."),
                               QStringLiteral("severity"));
     QCommandLineOption tests(QStringLiteral("include-tests"), QStringLiteral("Also scan unit/instrumentation test sources."));
     QCommandLineOption aiVerify(QStringLiteral("ai-verify"),
@@ -57,11 +57,20 @@ int runCli(QGuiApplication &app)
     p.addOption(failOn);
     p.addOption(tests);
     p.addOption(aiVerify);
+    QCommandLineOption mapping(QStringLiteral("mapping"),
+                               QStringLiteral("ProGuard/R8 mapping.txt of this build (default: one found next to the APK)."),
+                               QStringLiteral("file"));
+    p.addOption(mapping);
     p.process(app);
 
     LlmClient *llm = p.isSet(aiVerify) ? new LlmClient(&app) : 0;
     AnalysisController controller(llm);
     controller.setIncludeTests(p.isSet(tests));
+    if (p.isSet(mapping) && !QFileInfo(p.value(mapping)).isFile()) {
+        fprintf(stderr, "Mapping file not found: %s\n", qPrintable(p.value(mapping)));
+        return 1;
+    }
+    controller.setMappingFile(p.value(mapping));
     QString error;
     if (!controller.runBlocking(p.value(scan), &error)) {
         fprintf(stderr, "Analysis failed: %s\n", qPrintable(error));
@@ -85,8 +94,14 @@ int runCli(QGuiApplication &app)
     QVector<int> counts(Severity::Count, 0);
     for (int i = 0; i < findings.size(); ++i)
         counts[findings.at(i).severity]++;
-    fprintf(stdout, "%s: score %d (%s) | critical %d, high %d, medium %d, low %d, info %d\n",
-            qPrintable(controller.meta().projectName), controller.meta().score, qPrintable(controller.meta().grade),
+    const bool codeHidden = controller.meta().protection.packed;
+    const QString score = codeHidden ? QStringLiteral("no score (code hidden)")
+                                     : QStringLiteral("score %1 (%2)").arg(controller.meta().score).arg(controller.meta().grade);
+    const QStringList warnings = controller.warnings();
+    for (int i = 0; i < warnings.size(); ++i)
+        fprintf(stdout, "! %s\n", qPrintable(warnings.at(i)));
+    fprintf(stdout, "%s: %s | critical %d, high %d, medium %d, low %d, info %d\n",
+            qPrintable(controller.meta().projectName), qPrintable(score),
             counts[0], counts[1], counts[2], counts[3], counts[4]);
     for (int i = 0; i < findings.size(); ++i) {
         const Finding &f = findings.at(i);
@@ -106,6 +121,8 @@ int runCli(QGuiApplication &app)
         for (int s = 0; s <= threshold; ++s)
             if (counts[s] > 0)
                 return 2;
+        if (codeHidden)
+            return 3;   // nothing found, but the code could not be checked: not a pass
     }
     return 0;
 }

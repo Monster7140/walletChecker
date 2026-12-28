@@ -6,8 +6,9 @@ Item {
     id: ring
     property int score: 0
     property string grade: "-"
+    property bool unknown: false   // the code could not be checked
     width: 64; height: 64
-    readonly property color ringColor: score >= 90 ? "#43A047" : score >= 75 ? "#7CB342" : score >= 60 ? "#FDD835" : score >= 40 ? "#FB8C00" : "#E53935"
+    readonly property color ringColor: unknown ? "#90A4AE" : score >= 90 ? "#43A047" : score >= 75 ? "#7CB342" : score >= 60 ? "#FDD835" : score >= 40 ? "#FB8C00" : "#E53935"
     onScoreChanged: canvas.requestPaint()
     onRingColorChanged: canvas.requestPaint()
     Canvas {
@@ -30,6 +31,6 @@ Item {
     Column {
         anchors.centerIn: parent
         Label { anchors.horizontalCenter: parent.horizontalCenter; text: ring.grade; font.pixelSize: 20; font.bold: true; color: ring.ringColor }
-        Label { anchors.horizontalCenter: parent.horizontalCenter; text: ring.score; font.pixelSize: 10; color: Theme.textDim }
+        Label { anchors.horizontalCenter: parent.horizontalCenter; text: ring.unknown ? "hidden" : ring.score; font.pixelSize: 10; color: Theme.textDim }
     }
 }

@@ -66,7 +66,7 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 16
-                    ScoreRing { score: analyzer.summary.score || 0; grade: analyzer.summary.grade || "-" }
+                    ScoreRing { score: analyzer.summary.score || 0; grade: analyzer.summary.grade || "-"; unknown: analyzer.summary.codeHidden === true }
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 2
@@ -266,7 +266,7 @@ Item {
                     Label {
                         anchors.centerIn: parent
                         visible: list.count === 0
-                        text: results.model.totalCount === 0 ? "No issues found 🎉" : "No findings match the filters"
+                        text: results.model.totalCount === 0 ? (analyzer.summary.codeHidden ? "The app's code is hidden and was not checked" : "No issues found 🎉") : "No findings match the filters"
                         color: Theme.textDim
                     }
                 }

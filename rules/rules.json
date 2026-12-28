@@ -1,5 +1,5 @@
 {
-  "version": "2026.12.2",
+  "version": "2026.12.3",
   "name": "WalletChecker payment-app rules",
   "description": "Deterministic rules for Android payment/fintech apps. Mapped to OWASP MASVS v2 and CWE. Regex syntax: PCRE (QRegularExpression). Arrays of patterns are OR-ed.",
   "settings": {
@@ -38,10 +38,10 @@
         },
         "sensitive": {
           "sources": [
-            "\\bget(?:String|CharSequence)?Extra\\s*\\(\\s*\\\"[^\\\"]*(?i:pass(?:word|wd|code)|(?<![a-z])pass(?![a-z])|\\bpin\\b|pin_?code|otp|cvv|cvc|card_?(?:num|no)|secret|ssn|iban|mnemonic|seed_?phrase|private_?key|(?:access|auth|refresh|session|bearer|id|api)_?token)[^\\\"]*\\\"",
-            "\\.getString\\s*\\(\\s*\\\"[^\\\"]*(?i:pass(?:word|wd|code)|(?<![a-z])pass(?![a-z])|\\bpin\\b|pin_?code|otp|cvv|cvc|card_?(?:num|no)|secret|ssn|iban|mnemonic|seed_?phrase|private_?key|(?:access|auth|refresh|session|bearer|id|api)_?token)[^\\\"]*\\\"",
+            "\\bget(?:String|CharSequence)?Extra\\s*\\(\\s*\\\"[^\\\"]*(?i:pass(?:word|wd|code)|(?<![a-z])(?:new|old|user)?_?pass(?![a-z])|\\bpin\\b|pin_?code|otp|cvv|cvc|card_?(?:num|no)|secret|ssn|iban|mnemonic|seed_?phrase|private_?key|(?:access|auth|refresh|session|bearer|id|api)_?token)[^\\\"]*\\\"",
+            "\\.getString\\s*\\(\\s*\\\"[^\\\"]*(?i:pass(?:word|wd|code)|(?<![a-z])(?:new|old|user)?_?pass(?![a-z])|\\bpin\\b|pin_?code|otp|cvv|cvc|card_?(?:num|no)|secret|ssn|iban|mnemonic|seed_?phrase|private_?key|(?:access|auth|refresh|session|bearer|id|api)_?token)[^\\\"]*\\\"",
             "\\b\\w*(?i:pass(?!ed|enger|age|ing)|(?<![a-z])pin(?![a-z])|pin_?code|otp|cvv|cvc|card_?num)\\w*\\s*\\??\\.\\s*(?:getText\\s*\\(\\s*\\)|text)\\b",
-            "^\\s*\\\"[^\\\"]*(?i:pass(?:word|wd|code)|(?<![a-z])pass(?![a-z])|\\bpin\\b|pin_?code|otp|cvv|cvc|card_?(?:num|no)|secret|ssn|iban|mnemonic|seed_?phrase|private_?key|(?:access|auth|refresh|session|bearer|id|api)_?token)[^\\\"]*\\\"\\s*,",
+            "^\\s*\\\"[^\\\"]*(?i:pass(?:word|wd|code)|(?<![a-z])(?:new|old|user)?_?pass(?![a-z])|\\bpin\\b|pin_?code|otp|cvv|cvc|card_?(?:num|no)|secret|ssn|iban|mnemonic|seed_?phrase|private_?key|(?:access|auth|refresh|session|bearer|id|api)_?token)[^\\\"]*\\\"\\s*,",
             "\\bget(?:LoginData|Credentials?|Password|Passcode|Pin|PinCode|AuthToken|AccessToken|RefreshToken|SessionToken|Secret\\w*|Cvv|CardNumber|Mnemonic|PrivateKey)\\s*\\("
           ],
           "sanitizers": "\\b(?:Secret|Encrypted|Secure|Masked)[A-Z]\\w*\\s*\\(|(?i:(?:hash|sha\\d|md5|digest|encrypt|cipher|mask|redact|obfuscat)\\w*\\s*\\()|\\.doFinal\\s*\\(|\\.length\\b|\\.size\\b|\\.isEmpty|\\.isBlank|\\.isNullOrEmpty|\\.equals\\s*\\(|\\.matches\\s*\\(|\\bisValid\\w*\\s*\\(",
@@ -809,6 +809,7 @@
       ],
       "pattern": [
         "MODE_WORLD_(?:READABLE|WRITEABLE)",
+        "\\b(?:getSharedPreferences|openFileOutput|openOrCreateDatabase)\\s*\\(\\s*[^;(),]+,\\s*[123]\\s*[,)]",
         "\\.set(?:Readable|Writable|Executable)\\s*\\(\\s*true\\s*,\\s*false\\s*\\)"
       ],
       "description": "Files or preferences created with world-readable/writeable modes can be read or replaced by any app (throws SecurityException on API 24+).",
@@ -1994,6 +1995,31 @@
           "lang": "java"
         }
       ]
+    },
+    {
+      "id": "AUTH-HARDCODED-CREDENTIAL-FIELD",
+      "title": "Hard-coded credential check on a user name or password field",
+      "severity": "critical",
+      "category": "Security",
+      "masvs": "MASVS-AUTH-1",
+      "cwe": "CWE-798",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "confidence": "medium",
+      "scope": "line",
+      "multiline": true,
+      "pattern": [
+        "\\\"(?i:user_?name|login|user_?id|pass(?:word|wd|code)?|pin(?:_?code)?|otp)\\\"\\s*,\\s*((?:\\w+\\.)?\\w+)\\s*\\)[^{}]{0,600}?\\K(?<![\\w.])\\1\\.equals(?:IgnoreCase)?\\s*\\(\\s*\\\"[^\\\"\\s]{3,}\\\""
+      ],
+      "exclude": "(?i)equals\\w*\\s*\\(\\s*\\\"(?:null|none|true|false|undefined|guest|anonymous|default|empty)\\\"",
+      "description": "The app compares a user name, password, PIN or OTP with a literal. Anyone who decompiles the APK learns the value, and a special-case account like this is a classic developer backdoor that skips the normal server authentication.",
+      "recommendation": "Remove special accounts and literals from the client. All credential checks must happen on the server; the app only forwards what the user typed over TLS and acts on the server's signed response.",
+      "fix": {
+        "java": "// Never branch on a literal user name / password in the app.\n// Send the credentials to the server and trust only its answer.\nLoginRequest req = new LoginRequest(username, password);\napi.login(req).enqueue(new Callback<LoginResponse>() {\n    @Override public void onResponse(Call<LoginResponse> c, Response<LoginResponse> r) {\n        if (r.isSuccessful() && r.body() != null) session.start(r.body().getAccessToken());\n        else showError(R.string.login_failed);\n    }\n    @Override public void onFailure(Call<LoginResponse> c, Throwable t) { showError(R.string.network_error); }\n});",
+        "kotlin": "// Never branch on a literal user name / password in the app.\nval result = runCatching { api.login(LoginRequest(username, password)) }\nresult.onSuccess { session.start(it.accessToken) }\n      .onFailure { showError(R.string.login_failed) }"
+      }
     },
     {
       "id": "IPC-SENSITIVE-SMS",

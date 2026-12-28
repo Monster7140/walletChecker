@@ -16,6 +16,7 @@ public:
         int applicationLine = 1;
         int activities = 0, services = 0, receivers = 0, providers = 0;
         QStringList permissions;
+        QStringList components;   // fully qualified class names
     };
 
     FindingList analyze(const QString &absPath, const QString &relPath, Info *info = 0) const;

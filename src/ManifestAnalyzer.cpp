@@ -217,6 +217,14 @@ FindingList ManifestAnalyzer::analyze(const QString &absPath, const QString &rel
                                      ? attr(a, "taskAffinity") : QStringLiteral("<unset>");
                 c.line = line;
                 stack.append(c);
+                if (tag != QLatin1String("activity-alias") && !c.name.isEmpty()) {
+                    QString cls = c.name;
+                    if (cls.startsWith(QLatin1Char('.')))
+                        cls.prepend(inf.packageName);
+                    else if (!cls.contains(QLatin1Char('.')))
+                        cls.prepend(inf.packageName + QLatin1Char('.'));
+                    inf.components << cls;
+                }
             } else if (!stack.isEmpty()) {
                 Component &c = stack.last();
                 if (tag == QLatin1String("intent-filter")) {

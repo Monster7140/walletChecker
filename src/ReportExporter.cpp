@@ -58,10 +58,12 @@ QString ReportExporter::buildHtml(const ReportMeta &meta, const FindingList &fin
                         "<span style=\"color:#ffffff;font-size:20pt;font-weight:bold;\">WalletChecker Security &amp; Quality Report</span><br/>"
                         "<span style=\"color:#C5CAE9;font-size:10pt;\">%1 &nbsp;·&nbsp; generated %2</span></td>"
                         "<td align=\"right\" width=\"140\"><span style=\"color:#ffffff;font-size:30pt;font-weight:bold;\">%3</span><br/>"
-                        "<span style=\"color:#C5CAE9;\">score %4/100</span></td></tr></table>")
+                        "<span style=\"color:#C5CAE9;\">%4</span></td></tr></table>")
              .arg(esc(meta.projectName), QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm")),
                   esc(meta.grade))
-             .arg(meta.score);
+             .arg(meta.protection.packed ? QStringLiteral("no score: code hidden") : QStringLiteral("score %1/100").arg(meta.score));
+    for (int i = 0; i < meta.warnings.size(); ++i)
+        h += QStringLiteral("<table width=\"100%\" cellpadding=\"8\" cellspacing=\"0\" bgcolor=\"#FFF3E0\"><tr><td>%1</td></tr></table>").arg(esc(meta.warnings.at(i)));
 
     // Overview
     h += QStringLiteral("<h2 style=\"color:#1A237E;\">1. Overview</h2><table cellpadding=\"4\" cellspacing=\"0\" width=\"100%\">");
@@ -121,7 +123,8 @@ QString ReportExporter::buildHtml(const ReportMeta &meta, const FindingList &fin
                  .arg(i + 1)
                  .arg(esc(f.title), Severity::toString(f.severity), esc(f.ruleId), esc(f.category),
                       esc(f.masvs), esc(f.cwe), esc(f.confidence));
-        h += QStringLiteral("<p><b>Location:</b> %1, line %2</p>").arg(esc(f.relPath)).arg(f.line);
+        h += QStringLiteral("<p><b>Location:</b> %1, line %2%3</p>").arg(esc(f.relPath)).arg(f.line)
+                 .arg(f.likelyLibrary ? QStringLiteral(" (likely library code)") : QString());
         if (!f.snippet.isEmpty())
             h += codeBlock(f.snippet, QStringLiteral("#FFEBEE"), QStringLiteral("Affected code"));
         if (!f.trace.isEmpty())
@@ -194,13 +197,24 @@ bool ReportExporter::exportJson(const QString &path, const ReportMeta &meta, con
     m[QStringLiteral("package")] = meta.packageName;
     m[QStringLiteral("minSdk")] = meta.minSdk;
     m[QStringLiteral("targetSdk")] = meta.targetSdk;
-    m[QStringLiteral("score")] = meta.score;
+    m[QStringLiteral("score")] = meta.protection.packed ? QJsonValue() : QJsonValue(meta.score);
     m[QStringLiteral("grade")] = meta.grade;
     m[QStringLiteral("filesScanned")] = meta.filesScanned;
     m[QStringLiteral("linesScanned")] = double(meta.linesScanned);
     m[QStringLiteral("durationMs")] = double(meta.durationMs);
     m[QStringLiteral("rulesVersion")] = meta.rulesVersion;
     m[QStringLiteral("generated")] = QDateTime::currentDateTime().toString(Qt::ISODate);
+    const ProtectionInfo &p = meta.protection;
+    QJsonObject prot;
+    prot[QStringLiteral("level")] = p.level();
+    prot[QStringLiteral("codeHidden")] = p.packed;
+    prot[QStringLiteral("obfuscated")] = p.obfuscated;
+    prot[QStringLiteral("encryptedStrings")] = p.encryptedStrings;
+    prot[QStringLiteral("namesRestored")] = p.namesRestored;
+    prot[QStringLiteral("product")] = p.product;
+    prot[QStringLiteral("evidence")] = QJsonArray::fromStringList(p.evidence);
+    m[QStringLiteral("protection")] = prot;
+    m[QStringLiteral("warnings")] = QJsonArray::fromStringList(meta.warnings);
     root[QStringLiteral("meta")] = m;
     QJsonArray arr;
     for (int i = 0; i < findings.size(); ++i) {

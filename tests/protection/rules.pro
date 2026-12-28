@@ -1,0 +1,7 @@
+-dontwarn **
+-keepattributes *Annotation*
+-keep class com.example.shieldpay.LoginActivity { <init>(); }
+-keep class com.example.shieldpay.TransferActivity { <init>(); }
+-keep class com.example.shieldpay.SyncService { <init>(); }
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
+-dontoptimize

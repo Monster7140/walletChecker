@@ -23,6 +23,7 @@ HEADERS += \
     src/LlmClient.h \
     src/ManifestAnalyzer.h \
     src/ProjectImporter.h \
+    src/ProtectionDetector.h \
     src/ReportExporter.h \
     src/RuleEngine.h \
     src/Scanner.h \
@@ -41,6 +42,7 @@ SOURCES += \
     src/main.cpp \
     src/ManifestAnalyzer.cpp \
     src/ProjectImporter.cpp \
+    src/ProtectionDetector.cpp \
     src/ReportExporter.cpp \
     src/RuleEngine.cpp \
     src/Scanner.cpp \
