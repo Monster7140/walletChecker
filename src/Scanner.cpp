@@ -42,7 +42,8 @@ QString Scanner::readText(const QString &path, qint64 maxBytes, bool *tooLarge)
     return text;
 }
 
-ScanSummary Scanner::scan(const QString &root, const std::atomic<bool> *cancel, ProgressFn progress) const
+ScanSummary Scanner::scan(const QString &root, const std::atomic<bool> *cancel, ProgressFn progress,
+                          const QString &packagePath, bool namesRestored) const
 {
     QElapsedTimer timer;
     timer.start();
@@ -52,11 +53,19 @@ ScanSummary Scanner::scan(const QString &root, const std::atomic<bool> *cancel, 
     // 1. Collect files.
     QStringList files;
     QStringList manifests;
+    QStringList sourceFiles;        // decompiled classes, known libraries included
+    QSet<QString> libraryFiles;
     QDirIterator it(root, QDir::Files | QDir::NoDotAndDotDot | QDir::Hidden, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString abs = it.next();
         QString rel = rootDir.relativeFilePath(abs);
-        if (m_engine.isIgnored(rel, m_includeTests))
+        const bool ignored = m_engine.isIgnored(rel, m_includeTests);
+        if (!packagePath.isEmpty() && rel.endsWith(QLatin1String(".java"))) {
+            sourceFiles << rel;
+            if (ignored)
+                libraryFiles.insert(rel);
+        }
+        if (ignored)
             continue;
         if (!m_engine.isScannable(rel))
             continue;
@@ -218,6 +227,35 @@ ScanSummary Scanner::scan(const QString &root, const std::atomic<bool> *cancel, 
             if (!merged.at(i).snippet.startsWith(QLatin1String("(project-wide check")))
                 filtered.append(merged.at(i));
         merged = filtered;
+    }
+
+    // 5. Protected APKs: say what could not be seen, and do not claim that something is absent.
+    if (!packagePath.isEmpty()) {
+        const QStringList &components = summary.manifest.components;
+        summary.protection = ProtectionDetector::detect(packagePath, root, sourceFiles, components,
+                                                       libraryFiles, namesRestored);
+        summary.warnings << summary.protection.warnings();
+        QSet<QString> renamedLibrary;
+        if (summary.protection.obfuscated && !summary.protection.packed)
+            renamedLibrary = ProtectionDetector::renamedLibraryFiles(root, sourceFiles, summary.manifest.packageName,
+                                                                     components, libraryFiles);
+        FindingList kept;
+        int library = 0;
+        for (int i = 0; i < merged.size(); ++i) {
+            Finding f = merged.at(i);
+            if (summary.protection.absenceUnreliable() && f.snippet.startsWith(QLatin1String("(project-wide check")))
+                continue;
+            if (renamedLibrary.contains(f.relPath)) {
+                f.likelyLibrary = true;
+                f.confidence = QStringLiteral("low");
+                ++library;
+            }
+            kept.append(f);
+        }
+        merged = kept;
+        if (library > 0)
+            summary.warnings << QStringLiteral("%1 findings are probably in third-party libraries whose names were changed. They are marked "
+                                               "\"likely library\" and do not lower the score.").arg(library);
     }
 
     summary.findings = merged;

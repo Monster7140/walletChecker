@@ -18,6 +18,10 @@ public:
     void setJavaPath(const QString &p) { m_javaPath = p; }
     void setJadxJar(const QString &p) { m_jadxJar = p; }
     void setJavaHeap(const QString &h) { m_javaHeap = h; }
+    // ProGuard/R8 mapping.txt of the scanned build; empty = look for one next to the APK.
+    void setMappingFile(const QString &p) { m_mappingFile = p; }
+    QString packagePath() const { return m_jadxApk; }   // decompiled APK/AAB, empty for source input
+    bool mappingUsed() const { return m_mappingUsed; }
 
     void start(const QString &inputPath);
     void cancel();
@@ -41,6 +45,7 @@ private:
     void startJadx(const QString &apkPath, const QString &outDir, bool lowMemoryRetry);
     void fail(const QString &error);
     void succeed(const QString &root);
+    static QString findMapping(const QString &apkPath);
     static QString findSourceRoot(const QString &dir);
     static QString findPackage(const QString &dir, const QStringList &suffixes);
     QString newWorkspace(const QString &baseName) const;
@@ -51,6 +56,8 @@ private:
     QString m_javaPath;
     QString m_jadxJar;
     QString m_javaHeap;
+    QString m_mappingFile;
+    bool m_mappingUsed = false;
     QString m_jadxOut;
     QString m_jadxApk;
     QString m_jadxLog;

@@ -113,5 +113,26 @@ before rules are tuned for them.
   files. Those flows are found only when a line rule matches the sink.
 - **Runtime and server issues** (weak server checks, business-logic flaws, anything that needs the app
   running) are out of scope for static analysis.
-- **Obfuscated APKs.** Name-based secret tracking depends on variable names, which R8 renames. Source
-  projects give the best results.
+- **Protected APKs.** The tables above are source scans. See the next section for APKs.
+
+## Protected APKs (rules 2026.12.3)
+
+The debug APKs shipped in the InsecureBankv2 and MASTG Java app repositories were processed with R8 8.5, with
+a simple string encryption plus R8, and with their code moved out as a packer does. 31 documented issues apply
+(19 + 12). An issue also counts when R8 moved the affected code into another class.
+
+| APK | Before | Now | Reported as |
+|---|---|---|---|
+| Unprotected | 30/31 | 31/31 | not protected |
+| R8 | 27/31 | 29/31 | obfuscated |
+| R8 with `mapping.txt` | n/a | 31/31 | names restored |
+| Encrypted strings + R8 | 21/31 | 20/31 | incomplete |
+| Packed | 8/31 | 7/31 | incomplete, no score |
+
+The last two rows fell by one because "no tamper check" is no longer claimed when the code is hidden.
+
+Of 96 findings in renamed library code in the two R8 APKs, 34 were marked *likely library*. No finding in the
+apps' own code was marked. With `mapping.txt` the library filter works normally.
+
+String encryption and packing were imitated for this test. Commercial products were not tested. The two R8
+improvements were written after looking at these same apps, so expect less on others.

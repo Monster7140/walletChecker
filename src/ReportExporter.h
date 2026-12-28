@@ -2,6 +2,7 @@
 #define REPORTEXPORTER_H
 
 #include "Finding.h"
+#include "ProtectionDetector.h"
 
 #include <QHash>
 #include <QString>
@@ -22,6 +23,8 @@ struct ReportMeta
     QString rulesVersion;
     QString modelName;
     QString appVersion;
+    ProtectionInfo protection;
+    QStringList warnings;
 };
 
 class ReportExporter

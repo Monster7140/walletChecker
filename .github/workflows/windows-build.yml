@@ -62,6 +62,19 @@ jobs:
         run: |
           & "$env:pythonLocation\python.exe" tests\run_tests.py dist\WalletChecker.exe
 
+      # APK import needs jadx; Java is preinstalled on the runner.
+      - name: APK protection tests on the Windows exe
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          Invoke-WebRequest https://github.com/skylot/jadx/releases/download/v1.5.3/jadx-1.5.3.zip -OutFile jadx.zip
+          Expand-Archive jadx.zip -DestinationPath dist\tools\jadx
+          & "$env:pythonLocation\python.exe" tests\protection\run_protection_tests.py dist\WalletChecker.exe
+          $rc = $LASTEXITCODE
+          Remove-Item -Recurse dist\tools
+          exit $rc
+
       - uses: actions/upload-artifact@v4
         with:
           name: WalletChecker-win64-mingw

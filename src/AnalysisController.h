@@ -114,6 +114,7 @@ public:
     Q_INVOKABLE QString toLocalPath(const QString &pathOrUrl) const;
 
     // Headless/CLI
+    void setMappingFile(const QString &path) { m_mappingFile = path; }
     bool runBlocking(const QString &input, QString *error);
     const ReportMeta &meta() const { return m_meta; }
     FindingList currentFindings() const { return m_model.visibleFindings(false); }
@@ -175,6 +176,7 @@ private:
     QString m_javaHeap;
     QString m_javaPath;
     QString m_jadxJar;
+    QString m_mappingFile;
 
     QHash<QString, QString> m_aiText;     // finding key -> raw AI answer
     QHash<QString, bool> m_aiDone;

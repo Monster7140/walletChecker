@@ -3,6 +3,7 @@
 
 #include "Finding.h"
 #include "ManifestAnalyzer.h"
+#include "ProtectionDetector.h"
 #include "RuleEngine.h"
 
 #include <QObject>
@@ -19,6 +20,7 @@ struct ScanSummary
     qint64 durationMs = 0;
     QString manifestRelPath;
     ManifestAnalyzer::Info manifest;
+    ProtectionInfo protection;
     QStringList warnings;
 };
 
@@ -30,7 +32,9 @@ public:
 
     Scanner(const RuleEngine &engine, bool includeTests);
 
-    ScanSummary scan(const QString &root, const std::atomic<bool> *cancel, ProgressFn progress) const;
+    // `packagePath`: the APK/AAB that `root` was decompiled from, empty for source projects.
+    ScanSummary scan(const QString &root, const std::atomic<bool> *cancel, ProgressFn progress,
+                     const QString &packagePath = QString(), bool namesRestored = false) const;
 
     static QString readText(const QString &path, qint64 maxBytes, bool *tooLarge = 0);
 

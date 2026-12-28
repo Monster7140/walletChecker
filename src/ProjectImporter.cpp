@@ -65,6 +65,8 @@ void ProjectImporter::start(const QString &inputPath)
     m_cancel = false;
     m_running = true;
     m_lowMemoryRetried = false;
+    m_jadxApk.clear();
+    m_mappingUsed = false;
     m_input = QDir::cleanPath(inputPath);
     m_kind = detectKind(m_input);
     m_displayName = QFileInfo(m_input).fileName();
@@ -137,6 +139,21 @@ void ProjectImporter::handleZip(const QString &zipPath)
     }));
 }
 
+// app-release.apk: app-release.mapping.txt, app-release-mapping.txt, then mapping.txt in the same folder.
+QString ProjectImporter::findMapping(const QString &apkPath)
+{
+    const QFileInfo apk(apkPath);
+    const QStringList names = QStringList() << apk.completeBaseName() + QStringLiteral(".mapping.txt")
+                                            << apk.completeBaseName() + QStringLiteral("-mapping.txt")
+                                            << QStringLiteral("mapping.txt");
+    for (int i = 0; i < names.size(); ++i) {
+        const QString path = apk.absoluteDir().absoluteFilePath(names.at(i));
+        if (QFileInfo(path).isFile())
+            return path;
+    }
+    return QString();
+}
+
 void ProjectImporter::startJadx(const QString &apkPath, const QString &outDir, bool lowMemoryRetry)
 {
     const QString java = ToolLocator::findJava(m_javaPath);
@@ -164,8 +181,16 @@ void ProjectImporter::startJadx(const QString &apkPath, const QString &outDir, b
          << QStringLiteral("-d") << outDir
          << QStringLiteral("-j") << QString::number(threads)
          << QStringLiteral("--show-bad-code")
-         << QStringLiteral("--log-level") << QStringLiteral("progress")
-         << apkPath;
+         << QStringLiteral("--log-level") << QStringLiteral("progress");
+    const QString mapping = m_mappingFile.isEmpty() ? findMapping(apkPath) : m_mappingFile;
+    m_mappingUsed = !mapping.isEmpty();
+    if (m_mappingUsed) {
+        args << QStringLiteral("--mappings-path") << mapping
+             << QStringLiteral("-Prename-mappings.format=PROGUARD_FILE")
+             << QStringLiteral("-Prename-mappings.invert=yes");
+        emit progress(QStringLiteral("Restoring original names from %1").arg(mapping), -1);
+    }
+    args << apkPath;
 
     if (m_proc)
         m_proc->deleteLater();

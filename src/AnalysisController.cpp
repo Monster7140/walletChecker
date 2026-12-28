@@ -149,6 +149,7 @@ void AnalysisController::analyze(const QString &pathOrUrl)
     m_importer->setJavaHeap(m_javaHeap);
     m_importer->setJavaPath(m_javaPath);
     m_importer->setJadxJar(m_jadxJar);
+    m_importer->setMappingFile(m_mappingFile);
     m_importer->start(path);
 }
 
@@ -203,10 +204,12 @@ void AnalysisController::startScan()
     setProgress(QStringLiteral("Scanning source files …"), 0);
     const QString root = m_root;
     const bool includeTests = m_includeTests;
+    const QString package = m_importer->packagePath();
+    const bool namesRestored = m_importer->mappingUsed();
     std::atomic<bool> *cancel = &m_cancel;
     const RuleEngine *engine = &m_engine;
     QPointer<AnalysisController> self(this);
-    m_scanWatcher.setFuture(QtConcurrent::run([root, includeTests, cancel, engine, self]() {
+    m_scanWatcher.setFuture(QtConcurrent::run([root, package, namesRestored, includeTests, cancel, engine, self]() {
         Scanner scanner(*engine, includeTests);
         return scanner.scan(root, cancel, [self](int done, int total, const QString &current) {
             if (!self)
@@ -216,7 +219,7 @@ void AnalysisController::startScan()
             // Qt 5.9 compatible cross-thread call (functor overload of invokeMethod needs 5.10)
             QMetaObject::invokeMethod(self.data(), "reportScanProgress", Qt::QueuedConnection,
                                       Q_ARG(QString, msg), Q_ARG(double, frac));
-        });
+        }, package, namesRestored);
     }));
 }
 
@@ -247,6 +250,9 @@ void AnalysisController::onScanFinished()
     if (m_last.filesScanned == 0)
         m_warnings << QStringLiteral("No Java/Kotlin/XML/Gradle files were found under %1").arg(m_root);
 
+    m_meta.protection = m_last.protection;
+    m_meta.warnings = m_warnings;
+
     m_model.setFindings(m_last.findings);
     loadSuppressions();
     computeScore();
@@ -268,7 +274,7 @@ void AnalysisController::computeScore()
     QHash<QString, int> perRule;
     double penalty = 0;
     for (int i = 0; i < f.size(); ++i) {
-        if (f.at(i).aiVerdict == QLatin1String("FALSE_POSITIVE"))
+        if (f.at(i).likelyLibrary || f.at(i).aiVerdict == QLatin1String("FALSE_POSITIVE"))
             continue;
         const int n = ++perRule[f.at(i).ruleId];
         // First occurrence of a rule counts fully, repeats add a little (max 3 repeats).
@@ -281,6 +287,10 @@ void AnalysisController::computeScore()
     const int s = m_meta.score;
     m_meta.grade = s >= 90 ? QStringLiteral("A") : s >= 75 ? QStringLiteral("B") : s >= 60 ? QStringLiteral("C")
                  : s >= 40 ? QStringLiteral("D") : QStringLiteral("F");
+    if (m_meta.protection.packed) {   // a grade would describe the manifest only
+        m_meta.score = 0;
+        m_meta.grade = QStringLiteral("?");
+    }
     m_meta.modelName = m_aiText.isEmpty() || !m_llm ? QString() : m_llm->modelName();
 }
 
@@ -289,6 +299,7 @@ QVariantMap AnalysisController::summary() const
     QVariantMap m;
     m.insert(QStringLiteral("score"), m_meta.score);
     m.insert(QStringLiteral("grade"), m_meta.grade);
+    m.insert(QStringLiteral("codeHidden"), m_meta.protection.packed);
     m.insert(QStringLiteral("filesScanned"), m_meta.filesScanned);
     m.insert(QStringLiteral("linesScanned"), double(m_meta.linesScanned));
     m.insert(QStringLiteral("durationMs"), double(m_meta.durationMs));

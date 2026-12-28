@@ -80,6 +80,7 @@ Item {
             Badge { text: finding.category || ""; bg: finding.category === "Security" ? "#311B92" : "#004D40" }
             Badge { text: finding.masvs || ""; visible: (finding.masvs || "").length > 0 }
             Badge { text: finding.cwe || ""; visible: (finding.cwe || "").length > 0 }
+            Badge { text: "likely library"; bg: "#37474F"; visible: finding.likelyLibrary === true }
             Badge { text: "confidence: " + (finding.confidence || ""); bg: finding.confidence === "high" ? "#1B5E20" : finding.confidence === "low" ? "#4E342E" : "#3E2723" }
             Label {
                 text: "  " + (finding.relPath || "") + (finding.line > 0 ? " : " + finding.line : "")
